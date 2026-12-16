@@ -319,7 +319,8 @@ export function TrendChart<Row extends CartesianChartItem>({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+    // Empty results omit the plot, so observe it again when data arrives.
+  }, [items.length]);
   const ticks = useMemo(() => {
     const times = items.map(item => item.time);
     if (!isDaySeries(times)) return null;
