@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   type ContextType,
+  type CSSProperties,
   type PointerEvent,
   type ComponentProps,
   type ReactNode,
@@ -524,7 +525,7 @@ const ComposedChartPlot = memo(function ComposedChartPlot<Row>({
     horizontalGrid = true,
     children,
     width = '100%',
-    height = 300,
+    height,
     responsive = true,
     layout = 'horizontal',
     className: _className,
@@ -553,7 +554,11 @@ const ComposedChartPlot = memo(function ComposedChartPlot<Row>({
             data={data}
             width={width}
             height={
-              typeof height === 'number' ? height + legendExpansion : height
+              height === undefined
+                ? '100%'
+                : typeof height === 'number'
+                  ? height + legendExpansion
+                  : height
             }
             responsive={responsive}
             layout={layout}
@@ -583,13 +588,14 @@ const ComposedChartPlot = memo(function ComposedChartPlot<Row>({
   );
 }) as <Row>(props: ComposedChartPlotProps<Row>) => ReactNode;
 
-/** Compose Cartesian series inside VisualizationWidget. Defaults to responsive
- * full width and 300px height. Children retain native Recharts props and behavior,
- * including stacking, numeric/time axes, missing values, tooltips, and keyboard
- * navigation. Match yAxisId on axes and series for different units; use stackId
- * for stacks. Preserve missing measures as null and choose connectNulls deliberately.
- * Use public chart tokens for series colors. Dataset bindings own
- * loading, empty results, evidence, and CSV; this primitive owns only the plot. */
+/** Compose Cartesian series inside VisualizationWidget. Defaults to full width
+ * and a height that grows with that width from 300px. Children retain native
+ * Recharts props and behavior, including stacking, numeric/time axes, missing
+ * values, tooltips, and keyboard navigation. Match yAxisId on axes and series
+ * for different units; use stackId for stacks. Preserve missing measures as
+ * null and choose connectNulls deliberately. Use public chart tokens for series
+ * colors. Dataset bindings own loading, empty results, evidence, and CSV; this
+ * primitive owns only the plot. */
 function ComposedChartRoot<Row>(props: ComposedChartProps<Row>) {
   const {
     ariaLabel,
@@ -962,17 +968,27 @@ function ComposedChartRoot<Row>(props: ComposedChartProps<Row>) {
                 }
               }}
             >
-              <ComposedChartPlot
-                chartProps={props}
-                registration={registration}
-                focusedLegendKeys={focusedLegendKeys}
-                legendHoveredKey={legendHoveredKey}
-                suppressPlotInspection={suppressPlotInspection}
-                barAxisByKey={barAxisByKey}
-                fullAxisSpace={fullAxisSpace}
-                legendExpansion={legendExpansion}
-                trackPlotOffsets={trackPlotOffsets}
-              />
+              <div
+                className="altertable-composed-chart-plot"
+                data-auto-height={props.height === undefined || undefined}
+                style={
+                  {
+                    '--atbl-internal-legend-expansion': `${legendExpansion}px`,
+                  } as CSSProperties
+                }
+              >
+                <ComposedChartPlot
+                  chartProps={props}
+                  registration={registration}
+                  focusedLegendKeys={focusedLegendKeys}
+                  legendHoveredKey={legendHoveredKey}
+                  suppressPlotInspection={suppressPlotInspection}
+                  barAxisByKey={barAxisByKey}
+                  fullAxisSpace={fullAxisSpace}
+                  legendExpansion={legendExpansion}
+                  trackPlotOffsets={trackPlotOffsets}
+                />
+              </div>
             </figure>
           </ChartActiveSampleContext>
         </ChartInteractionContext>

@@ -81,6 +81,26 @@ for (const width of [375, 1280]) {
       }));
       expect(bounds.x).toBeGreaterThan(0);
       expect(bounds.x + bounds.width).toBeLessThan(viewport.width);
+      // Dashboards fill the page up to its cap, then stay centered. Measure
+      // the page column, which excludes any classic scrollbar beside it.
+      const column = await main.evaluate(element => {
+        const parent = element.parentElement!;
+        return {
+          left: parent.getBoundingClientRect().left + parent.clientLeft,
+          width: parent.clientWidth,
+        };
+      });
+      expect(bounds.width).toBeGreaterThanOrEqual(
+        Math.min(column.width - 48, 2560)
+      );
+      expect(bounds.width).toBeLessThanOrEqual(2560);
+      expect(
+        Math.abs(
+          bounds.x -
+            column.left -
+            (column.left + column.width - bounds.x - bounds.width)
+        )
+      ).toBeLessThanOrEqual(1);
       expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width);
       const sections = [
         heading,
@@ -165,6 +185,53 @@ for (const width of [375, 1280]) {
         .filter({ hasText: '42' })
         .count()
     ).toBe(2);
+    // Six tracks fit only on a wide screen: the span keeps four and its peers
+    // share the row; narrower screens wrap them below.
+    const wide = page
+      .getByLabel('Wide cards')
+      .getByRole('region', { name: 'Events', exact: true });
+    async function wideBoxes() {
+      const boxes = [];
+      for (let index = 0; index < 3; index++)
+        boxes.push((await wide.nth(index).boundingBox())!);
+      return boxes;
+    }
+    const [span, , last] = await wideBoxes();
+    expect(last!.y).toBeGreaterThan(span!.y + span!.height);
+    if (width === 1280) {
+      // When two tracks fit, a wider grid's unpaired last card fills the row.
+      await page.setViewportSize({ width: 700, height: 900 });
+      const odd = page
+        .getByLabel('Odd cards')
+        .getByRole('region', { name: 'Events', exact: true });
+      await expect
+        .poll(async () => {
+          const [first, second, last] = await Promise.all(
+            [0, 1, 2].map(async index => (await odd.nth(index).boundingBox())!)
+          );
+          return (
+            first!.y === second!.y &&
+            last!.y > first!.y + first!.height &&
+            Math.round(last!.width) ===
+              Math.round(second!.x + second!.width - first!.x)
+          );
+        })
+        .toBe(true);
+      await page.setViewportSize({ width: 2560, height: 900 });
+      await readable(cards);
+      await expect
+        .poll(async () => {
+          const [span, peer, last] = await wideBoxes();
+          return (
+            span!.y === peer!.y &&
+            peer!.y === last!.y &&
+            Math.round(span!.width / peer!.width)
+          );
+        })
+        .toBe(4);
+      await page.setViewportSize({ width: 3840, height: 900 });
+      await readable(cards);
+    }
   });
 }
 
