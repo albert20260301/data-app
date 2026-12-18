@@ -20,7 +20,8 @@ for the requested change. For a new app, use the starter supplied by the authori
 
 Choose the runtime and use case supplied by the app brief. The general starter
 is one complete result: one query, operation, view, dataset, and chart. The
-metric and Finding starters add a second result, drill-down, and comparison.
+metric starter adds a second result and a drill-down filter; the Finding
+starter adds a period comparison, display breakdowns, and a data tab.
 Hosted apps stay in one file with public package imports and a literal
 `defineDataApp()` declaration. Local apps split the same code across app-owned
 files. Edit app-owned files, not installed packages.
@@ -148,14 +149,18 @@ count, and their average.
    const countsContent = sampleCountsView.content(result => (
      <VisualizationWidget dataset={sampleCounts} source={result}>
        {rows => (
-         <BarChart
+         <Chart
            ariaLabel="Sample counts by group"
-           unit="samples"
-           items={rows.map(row => ({
-             id: row.groupName,
-             label: row.groupName,
-             value: row.sampleCount,
-           }))}
+           rows={rows}
+           x="groupName"
+           series={[
+             {
+               id: 'sampleCount',
+               label: 'Samples',
+               mark: 'bar',
+               value: 'sampleCount',
+             },
+           ]}
          />
        )}
      </VisualizationWidget>

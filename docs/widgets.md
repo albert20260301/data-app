@@ -2,9 +2,9 @@
 
 ## Choose a widget
 
-Metrics, tables, and visualizations from `@altertable/data-app-react` consume a view's datasets or metrics and a source. For static displays, use
-[direct UI composition](ui.md).
-Manage requests in [views](views.md).
+Metrics, tables, and visualizations from `@altertable/data-app-react` consume a
+view's datasets or metrics and a source. For static displays, use
+[direct UI composition](ui.md). Manage requests in [views](views.md).
 
 | Need                                             | Component               |
 | ------------------------------------------------ | ----------------------- |
@@ -22,25 +22,35 @@ only when changing spans or shell composition.
 ## Choose a visualization
 
 Choose the component by the user's question. Compose dataset visuals inside
-`<VisualizationWidget>`; use `<MetricWidget>` for a headline value. Built-in
-charts come from `@altertable/data-app-react/ui`; `<Ranking>`, `<Breakdown>`, and `<Comparison>`
-come from the root `@altertable/data-app-react` entry.
+`<VisualizationWidget>`; use `<MetricWidget>` for a headline value. Charts and
+lists come from `@altertable/data-app-react/ui`; `<Comparison>` comes from the
+root `@altertable/data-app-react` entry.
 
-| Question                         | Component and constraint                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------- |
-| Compare categories               | `<BarChart>` for nonnegative values; order by rank or meaningful category order |
-| Show leaders                     | `<Ranking>`; tracks scale to the largest visible item                           |
-| Show a time trend                | `<LineChart>` for equally spaced samples                                        |
-| Show magnitude over time         | `<AreaChart>` when fill relative to zero adds meaning                           |
-| Show parts of a whole            | `<PieChart>` for a few exclusive parts; include Other                           |
-| Show shares of an observed total | `<Breakdown>` with an explicit total                                            |
-| Combine measures or marks        | `<ComposedChart>`; label units and use separate axes when needed                |
-| Relate two numeric measures      | `<ScatterChart>` with independent X/Y observations                              |
-| Show ordered step drop-off       | `<FunnelChart>` with counts from one population                                 |
-| Show return by elapsed interval  | `<RetentionChart>` with cohort counts and rates                                 |
-| Explore event paths              | `<JourneyChart>` with full paths, counts, and outcomes                          |
-| Compare periods                  | `<Comparison>` with a bound metric                                              |
-| Inspect exact values             | `<TableWidget>` with a dataset binding                                          |
+| Question                                  | Component and constraint                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| Show a time trend                         | `<Chart>` with a `line` series; `previous` compares periods                |
+| Show volume over time                     | `<Chart>` with an `area` series, or `bar` for counts per interval          |
+| Compare a few categories                  | `<Chart>` with a `bar` series, in rank or the categories' own order        |
+| Rank many items, or items with long names | `<RankedList>`: top pages, sources, countries; `previous` adds the change  |
+| Split a measure by a few groups           | `<Chart>` with stacked `bar` or `area` series that add up to the total     |
+| Show parts of a whole                     | `<PieChart>` for up to about five exclusive parts; include Other           |
+| Show shares of an observed total          | `<Breakdown>` with an explicit total                                       |
+| Combine measures in different units       | `<Chart>` with several series; `axis: 'end'` for the second unit           |
+| Relate two numeric measures               | `<ScatterChart>` with independent X/Y observations                         |
+| Show a value across two categories        | `<Heatmap>`: weekday by hour, team by week; a calendar is a `<ChartFrame>` |
+| Draw a chart no component covers          | `<ChartFrame>` with scales, `<ChartAxis>`, and `<PlotLabel>`               |
+| Follow people toward one goal             | `<FunnelFlow>` with step counts; `exits` lists where people went           |
+| Compare groups across the same steps      | `<FunnelChart>` with a row per step and group                              |
+| Show return by elapsed interval           | `<RetentionChart>` with a row per cohort and period                        |
+| Explore event paths                       | `<JourneyChart>` with a row per path, its count, and its outcome           |
+| Compare periods                           | `<Comparison>` with a bound metric                                         |
+| Inspect exact values                      | `<TableWidget>` with a dataset binding                                     |
+
+Avoid a pie with more than about five parts, stacks whose parts do not add up
+to a meaningful total, and a second axis for the same unit: use bars or a
+`<RankedList>`, separate series, or one axis. A bar chart whose category names
+do not fit draws as rows on its own; start with `<RankedList>` when names are
+long or the list is long.
 
 Use widget `views` for alternate representations of one dataset. Check
 [chart input constraints](ui.md#charts) before adapting rows, and keep exact
@@ -48,16 +58,16 @@ values available in a table when they matter.
 
 ## Declare datasets and metrics
 
-The sample-count example below uses the views from [views](views.md).
-Use `<BarChart>` from `@altertable/data-app-react/ui`.
-Bind reusable selections to the view whose operation returns them. Declare evidence references directly;
-the view validates them against its own context. A dataset's columns supply formatted
-table cells and the raw values that CSV export, sorting, and column filters use.
-Order rows in the operation; pass `defaultSort` to `<TableWidget>` only when the table
-should open in another order. Widgets derive their readings, evidence, and empty fallback from the binding.
-Declare at least one dataset column. Metric selectors may return `previous`
-only when the view's operation reads a `dateTimeRangeFilter()` with
-`comparison`.
+The sample-count example below uses the views from [views](views.md). Use
+`<Chart>` from `@altertable/data-app-react/ui`. Bind reusable selections to the
+view whose operation returns them. Declare evidence references directly; the
+view validates them against its own context. A dataset's columns supply
+formatted table cells and the raw values that CSV export, sorting, and column
+filters use. Order rows in the operation; pass `defaultSort` to `<TableWidget>`
+only when the table should open in another order. Widgets derive their readings,
+evidence, and empty fallback from the binding. Declare at least one dataset
+column. Metric selectors may return `previous` only when the view's operation
+reads a `dateTimeRangeFilter()` with `comparison`.
 
 ```tsx
 // ... sampleCountsView, sampleTotalView, and imports
@@ -88,15 +98,18 @@ const countsContent = sampleCountsView.content(result => (
     <TableWidget dataset={sampleCounts} source={result} />
     <VisualizationWidget dataset={sampleCounts} source={result}>
       {rows => (
-        <BarChart
+        <Chart
           ariaLabel="Sample counts by group"
-          unit="samples"
-          items={rows.map(row => ({
-            ...row,
-            id: row.groupName,
-            label: row.groupName,
-            value: row.sampleCount,
-          }))}
+          rows={rows}
+          x="groupName"
+          series={[
+            {
+              id: 'sampleCount',
+              label: 'Samples',
+              mark: 'bar',
+              value: 'sampleCount',
+            },
+          ]}
         />
       )}
     </VisualizationWidget>
@@ -106,18 +119,18 @@ const countsContent = sampleCountsView.content(result => (
 
 Render each content in its own `<DataSection>`.
 
-Column keys supply IDs and default labels; set `label` for a different header.
-A column named after a row field reads that field. Set `value` for a computed
+Column keys supply IDs and default labels; set `label` for a different header. A
+column named after a row field reads that field. Set `value` for a computed
 column, such as `{ value: row => row.revenue / row.orders }`, and `select` when
 the operation returns an object rather than its rows, such as
 `select: summary => summary.rows`. Keep row keys stable and unique. Custom cells
-use `format: row => ...`; CSV exports the raw value. Metric comparisons require that reporting period.
-Reuse bindings in stories with the snapshot of the view that owns them.
+use `format: row => ...`; CSV exports the raw value. Metric comparisons require
+that reporting period. Reuse bindings in stories with the snapshot of the view that owns them.
 
-Tables search and paginate only supplied rows. Use query-backed pagination with a
-stable sort and total `count` for larger datasets. Provide useful `emptyFallback`
-and `noMatchesFallback` copy. Supply `onClearFilters` only while relevant server
-filters are active, preserving unrelated selections.
+Tables search and paginate only supplied rows. Use query-backed pagination with
+a stable sort and total `count` for larger datasets. Provide useful
+`emptyFallback` and `noMatchesFallback` copy. Supply `onClearFilters` only while
+relevant server filters are active, preserving unrelated selections.
 
 ## Narrative text
 
@@ -128,25 +141,27 @@ Give text a purpose: frame the question, explain how to interpret a comparison,
 qualify a finding, or suggest what to explore next. Choose the content for the
 user's question.
 
-For data-dependent text, pass `metric` or `dataset` and `source` to `<TextWidget>`.
-It derives its title and evidence. A metric formats its current value by default;
-use a child renderer for authored prose. Dataset renderers receive displayed rows,
-including an empty selection, so they can explain zero activity.
+For data-dependent text, pass `metric` or `dataset` and `source` to
+`<TextWidget>`. It derives its title and evidence. A metric formats its current
+value by default; use a child renderer for authored prose. Dataset renderers
+receive displayed rows, including an empty selection, so they can explain zero
+activity.
 
-Use `<DataValue metric={totalSamples} source={result} />` for a formatted value inside
-static prose, or pass a dataset and row renderer. Its default loading fallback is
-an inline skeleton. Use `<DataValue scope={result.scope} />` for a scope label.
-Use `<TextContent>` for static instructions; local filters should feed the same
-filtered data to the text and its related visualization.
+Use `<DataValue metric={totalSamples} source={result} />` for a formatted value
+inside static prose, or pass a dataset and row renderer. Its default loading
+fallback is an inline skeleton. Use `<DataValue scope={result.scope} />` for a
+scope label. Use `<TextContent>` for static instructions; local filters should
+feed the same filtered data to the text and its related visualization.
 
 ## Custom visuals and controls
 
-`<Ranking>`, `<Breakdown>`, and `<Comparison>`
-compose inside authored widgets. Use [built-in charts](ui.md#charts) from `@altertable/data-app-react/ui`
-inside `<VisualizationWidget dataset={dataset} source={result}>` for displayed rows.
-The dataset owns evidence and empty copy; an empty row selection shows that fallback. A visualization's `views` declaration keeps
-alternate-view selection shared with its inspection sheet. Give views stable IDs
-and keep interactive state above the widget, since inspection may render it again.
+Render [built-in charts](ui.md#charts), `<RankedList>` and `<Breakdown>`
+included, inside `<VisualizationWidget dataset={dataset} source={result}>`;
+`<Comparison>` composes inside any authored widget. The dataset owns evidence
+and empty copy, and an empty row selection shows that fallback. A
+visualization's `views` keep the chosen view in its inspection sheet: give
+views stable IDs, and keep interactive state above the widget, since
+inspection may render it again.
 
 ## Exploration actions
 
@@ -193,15 +208,18 @@ const sampleContent = sampleCountsView.content(result => (
     actions={groupActions}
   >
     {(rows, actions) => (
-      <BarChart
+      <Chart
         ariaLabel="Sample counts by group"
-        unit="samples"
-        items={rows.map(row => ({
-          ...row,
-          id: row.groupName,
-          label: row.groupName,
-          value: row.sampleCount,
-        }))}
+        rows={rows}
+        x="groupName"
+        series={[
+          {
+            id: 'sampleCount',
+            label: 'Samples',
+            mark: 'bar',
+            value: 'sampleCount',
+          },
+        ]}
         itemActions={actions}
       />
     )}
@@ -210,16 +228,17 @@ const sampleContent = sampleCountsView.content(result => (
 ```
 
 `groupView` is the destination from the detail-view example.
-Keep domain fields when adapting chart items so action mappings retain IDs and
-scope. Pass dataset actions to `<TableWidget>` or `<VisualizationWidget>`;
+Pass dataset actions to `<TableWidget>` or `<VisualizationWidget>`;
 metric actions use `metric.actions()` and `<MetricWidget>`. Actions must belong
 to the binding rendered by the widget. Metric mappings receive `undefined` for
 the row and displayed input as their second argument.
 
-`view.filter()` targets filters, not display choices. An optional `breakdown` explicitly updates
-one chart's display choice in the same history entry. Filters preserve unrelated selections. Declare chart breakdown choices
-independently of scope filters.
+`view.filter()` targets filters, not display choices; an optional `breakdown`
+updates one chart's display choice in the same history entry. Filters keep
+unrelated selections. Declare a chart's breakdown choices apart from scope
+filters.
 
 A day drill passes its day. A value-band drill passes a stable band ID; validate
-it in the destination operation and derive bounds there. Query matching records
-rather than filtering a capped dashboard preview. See [detail destinations](views.md#detail-destinations).
+it in the destination operation and derive bounds there. Query matching
+records rather than filtering a capped dashboard preview. See
+[detail destinations](views.md#detail-destinations).

@@ -12,8 +12,7 @@ import {
   Stack,
   TableWidget,
   VisualizationWidget,
-  Ranking,
-  Comparison,
+  MetricWidget,
 } from '@altertable/data-app-react';
 import {
   Tabs,
@@ -22,42 +21,37 @@ import {
   TabPanels,
   TabPanel,
   useViewTab,
-  ComposedChart,
+  Chart,
   useAppFilters,
 } from '@altertable/data-app-react/ui';
 import {
   choiceFilter,
   dateTimeRangeFilter,
   displayChoice,
-  parseCount,
   queryDateTimeRangeParams,
 } from '@altertable/data-app/contract';
-import {
-  formatDateRange,
-  formatCount,
-  formatNumber,
-  formatPercent,
-} from '@altertable/data-app/format';
+import { formatDateRange, formatNumber } from '@altertable/data-app/format';
 export const dataApp = defineDataApp({
   // Replace the demo title, description, and scope labels with the app's identity.
   title: 'Sample finding',
   description:
     'Explore sample volume over time and across groups and segments.',
   scope: { organization: 'demo', environment: 'sample' },
-  appearance: { theme: 'system' },
   // starter_demo.daily_samples contains seeded fictional observations.
   // Replace these queries with verified sources before publishing.
   queries: {
     sampleTotals: {
-      projections: { sample_count: { type: 'number' } },
+      projections: {
+        observations: { type: 'number' },
+        sample_count: { type: 'number' },
+      },
       // How old a cached result may be: match how often the source data loads.
       maxAge: '1h',
       statement: `
-SELECT SUM(sample_count) AS sample_count
+SELECT COUNT(*) AS observations, COALESCE(SUM(sample_count), 0) AS sample_count
 FROM starter_demo.daily_samples
 WHERE sample_date >= CAST($period_from AS TIMESTAMP) AND sample_date < CAST($period_to AS TIMESTAMP)
-  AND ($groupName = 'all' OR group_name = $groupName)
-HAVING COUNT(*) > 0`,
+  AND ($groupName = 'all' OR group_name = $groupName)`,
       params: {
         groupName: { type: 'string', defaultValue: 'Alpha' },
         period_from: { type: 'string' },
@@ -67,11 +61,13 @@ HAVING COUNT(*) > 0`,
     samplesOverTime: {
       projections: {
         period_start: { type: 'string' },
+        bucket: { type: 'number' },
         sample_count: { type: 'number' },
       },
       maxAge: '1h',
       statement: `
 SELECT strftime(date_trunc($grain, sample_date), '%Y-%m-%d') AS period_start,
+  date_diff($grain, date_trunc($grain, CAST($period_from AS TIMESTAMP)), date_trunc($grain, sample_date)) AS bucket,
   SUM(sample_count) AS sample_count
 FROM starter_demo.daily_samples
 WHERE sample_date >= CAST($period_from AS TIMESTAMP) AND sample_date < CAST($period_to AS TIMESTAMP)
@@ -106,25 +102,23 @@ GROUP BY ALL ORDER BY sample_count DESC LIMIT 50`,
     },
     sampleRows: {
       projections: {
-        period_start: { type: 'string' },
-        member: { type: 'string' },
+        sample_date: { type: 'string' },
+        group_name: { type: 'string' },
+        segment_name: { type: 'string' },
         sample_count: { type: 'number' },
       },
       maxAge: '1h',
       statement: `
-SELECT strftime(date_trunc($grain, sample_date), '%Y-%m-%d') AS period_start,
-  CASE WHEN $breakdown = 'group' THEN group_name ELSE segment_name END AS member,
+SELECT strftime(sample_date, '%Y-%m-%d') AS sample_date, group_name, segment_name,
   SUM(sample_count) AS sample_count
 FROM starter_demo.daily_samples
 WHERE sample_date >= CAST($period_from AS TIMESTAMP) AND sample_date < CAST($period_to AS TIMESTAMP)
   AND ($groupName = 'all' OR group_name = $groupName)
-GROUP BY ALL ORDER BY period_start, member LIMIT 500`,
+GROUP BY ALL ORDER BY sample_date, group_name, segment_name LIMIT 500`,
       params: {
         groupName: { type: 'string', defaultValue: 'Alpha' },
         period_from: { type: 'string' },
         period_to: { type: 'string' },
-        grain: { type: 'string', defaultValue: 'day' },
-        breakdown: { type: 'string', defaultValue: 'segment' },
       },
     },
   },
@@ -134,13 +128,11 @@ const findingPeriod = {
   from: new Date('2026-03-09T00:00:00Z'),
   to: new Date('2026-03-16T00:00:00Z'),
 };
-function periodLabel(range: { from: Date; to: Date }) {
-  return formatDateRange({
-    start: range.from.toISOString().slice(0, 10),
-    end: new Date(range.to.getTime() - 1).toISOString().slice(0, 10),
-  });
-}
-const findingPeriodLabel = periodLabel(findingPeriod);
+// The period ends at midnight, so its last day is the day before.
+const findingPeriodLabel = formatDateRange({
+  start: findingPeriod.from.toISOString().slice(0, 10),
+  end: new Date(findingPeriod.to.getTime() - 1).toISOString().slice(0, 10),
+});
 const periodFilter = dateTimeRangeFilter({
   key: 'period',
   defaultValue: findingPeriod,
@@ -181,17 +173,10 @@ const breakdown = displayChoice({
   ],
   presentation: { control: 'widget' },
 });
-
-const operationFilters = {
-  sampleTotals: { period: periodFilter, groupName },
-  samplesOverTime: { period: periodFilter, groupName, grain },
-  samplesByMember: { period: periodFilter, groupName, breakdown },
-  sampleRows: { period: periodFilter, groupName, grain, breakdown },
-};
 const policy = { maxQueryRows: 500, maxDurationMs: 15000 };
 export const operations = dataApp.defineOperations({
   sampleTotals: dataApp.defineOperation({
-    filters: operationFilters.sampleTotals,
+    filters: { period: periodFilter, groupName },
     policy,
     async run({ query }, { period, groupName }) {
       const bounds = queryDateTimeRangeParams(periodFilter, period, 'period');
@@ -201,35 +186,45 @@ export const operations = dataApp.defineOperations({
           ? query('sampleTotals', { ...bounds.comparison, groupName })
           : null,
       ]);
-      const row = current.rows[0];
-      if (!row) return [];
-      const baseline = previous?.rows[0];
-      return [
-        {
-          currentCount: parseCount(row.sample_count),
-          previousCount: baseline ? parseCount(baseline.sample_count) : null,
-        },
-      ];
+      const [total] = current.rows;
+      const [baseline] = previous?.rows ?? [];
+      return {
+        observations: total?.observations ?? 0,
+        currentCount: total?.sample_count ?? 0,
+        // A previous period without observations has no measurement, not zero.
+        previousCount: baseline?.observations ? baseline.sample_count : null,
+      };
     },
   }),
   samplesOverTime: dataApp.defineOperation({
-    filters: operationFilters.samplesOverTime,
+    filters: { period: periodFilter, groupName, grain },
     policy,
     async run({ query }, { period, groupName, grain }) {
       const bounds = queryDateTimeRangeParams(periodFilter, period, 'period');
-      const result = await query('samplesOverTime', {
-        ...bounds.combined,
-        groupName,
-        grain,
-      });
-      return result.rows.map(row => ({
+      const [current, previous] = await Promise.all([
+        query('samplesOverTime', { ...bounds.current, groupName, grain }),
+        bounds.comparison
+          ? query('samplesOverTime', {
+              ...bounds.comparison,
+              groupName,
+              grain,
+            })
+          : null,
+      ]);
+      // Line up the nth day or week of each period, so a missing bucket reads
+      // as missing instead of shifting the rest.
+      const previousCounts = new Map(
+        previous?.rows.map(row => [row.bucket, row.sample_count])
+      );
+      return current.rows.map(row => ({
         periodStart: row.period_start,
-        sampleCount: parseCount(row.sample_count),
+        sampleCount: row.sample_count,
+        previousCount: previousCounts.get(row.bucket) ?? null,
       }));
     },
   }),
   samplesByMember: dataApp.defineOperation({
-    filters: operationFilters.samplesByMember,
+    filters: { period: periodFilter, groupName, breakdown },
     policy,
     async run({ query }, { period, groupName, breakdown }) {
       const bounds = queryDateTimeRangeParams(periodFilter, period, 'period');
@@ -244,10 +239,10 @@ export const operations = dataApp.defineOperations({
           : null,
       ]);
       const currentCounts = new Map(
-        current.rows.map(row => [row.member, parseCount(row.sample_count)])
+        current.rows.map(row => [row.member, row.sample_count])
       );
       const previousCounts = new Map(
-        previous?.rows.map(row => [row.member, parseCount(row.sample_count)])
+        previous?.rows.map(row => [row.member, row.sample_count])
       );
       const members = new Set([
         ...currentCounts.keys(),
@@ -276,20 +271,19 @@ export const operations = dataApp.defineOperations({
     },
   }),
   sampleRows: dataApp.defineOperation({
-    filters: operationFilters.sampleRows,
+    filters: { period: periodFilter, groupName },
     policy,
-    async run({ query }, { period, groupName, grain, breakdown }) {
+    async run({ query }, { period, groupName }) {
       const bounds = queryDateTimeRangeParams(periodFilter, period, 'period');
       const result = await query('sampleRows', {
-        ...bounds.combined,
+        ...bounds.current,
         groupName,
-        grain,
-        breakdown,
       });
       return result.rows.map(row => ({
-        periodStart: row.period_start,
-        member: row.member,
-        sampleCount: parseCount(row.sample_count),
+        sampleDate: row.sample_date,
+        groupName: row.group_name,
+        segmentName: row.segment_name,
+        sampleCount: row.sample_count,
       }));
     },
   }),
@@ -302,7 +296,7 @@ const sampleDataContext = createDataContext(dataApp.queryNames)({
       term: 'Sample change',
       definition:
         'Selected-period samples minus the previous equal-length period in the same scope. Missing observations remain unavailable; they are not measured zeroes.',
-      queryNames: ['samplesByMember'],
+      queryNames: [dataApp.queryNames.samplesByMember],
     },
     sampleCount: {
       term: 'Sample count',
@@ -313,7 +307,7 @@ const sampleDataContext = createDataContext(dataApp.queryNames)({
   },
 });
 const { defineView } = createDataHooks(operations.createDataClient());
-const count = { kind: 'count' } as const;
+const countFormat = { kind: 'count' } as const;
 const emptyFallback = {
   title: 'No samples in this period',
   description: 'No observations are available for this period.',
@@ -322,22 +316,18 @@ const totalsView = defineView({
   dataContext: sampleDataContext,
   operation: 'sampleTotals',
   emptyFallback,
+  isEmpty: total => total.observations === 0,
 });
-const totals = totalsView.dataset({
-  name: 'Period totals',
-  rowKey: () => 'total',
-  columns: {
-    currentCount: {
-      label: 'Selected period',
-      format: count,
-    },
-    previousCount: {
-      label: 'Previous period',
-      format: count,
-    },
+// The headline total, beside the previous period's when compared.
+const totalSamples = totalsView.metric(
+  {
+    id: 'total-samples',
+    glossaryId: 'sampleCount',
+    label: 'Samples',
+    format: { kind: 'count', compact: true },
   },
-  evidence: { id: 'period-totals', glossaryIds: ['sampleCount'] },
-});
+  total => ({ current: total.currentCount, previous: total.previousCount })
+);
 const trendView = defineView({
   dataContext: sampleDataContext,
   operation: 'samplesOverTime',
@@ -347,8 +337,9 @@ const trend = trendView.dataset({
   name: 'Samples over time',
   rowKey: row => row.periodStart,
   columns: {
-    periodStart: { label: 'Period start' },
-    sampleCount: { format: count },
+    periodStart: { label: 'Period start', format: { kind: 'date' } },
+    sampleCount: { label: 'Selected period', format: countFormat },
+    previousCount: { label: 'Previous period', format: countFormat },
   },
   evidence: { id: 'samples-over-time', glossaryIds: ['sampleCount'] },
 });
@@ -364,11 +355,11 @@ const byMember = memberView.dataset({
     member: { label: 'Member' },
     currentCount: {
       label: 'Selected period',
-      format: count,
+      format: countFormat,
     },
     previousCount: {
       label: 'Previous period',
-      format: count,
+      format: countFormat,
     },
     change: {
       label: 'Change',
@@ -376,7 +367,7 @@ const byMember = memberView.dataset({
     },
     changeRate: {
       label: 'Change %',
-      format: row => formatPercent(row.changeRate),
+      format: { kind: 'ratio', signed: true },
     },
   },
   evidence: {
@@ -391,7 +382,7 @@ const selectedMembers = memberView.dataset({
     member: { label: 'Member' },
     currentCount: {
       label: 'Samples',
-      format: count,
+      format: countFormat,
     },
   },
   evidence: { id: 'selected-members', glossaryIds: ['sampleCount'] },
@@ -402,56 +393,18 @@ const rowsView = defineView({
   emptyFallback,
 });
 const sampleRows = rowsView.dataset({
-  name: 'Samples',
-  rowKey: row => `${row.periodStart}:${row.member}`,
+  name: 'Daily samples',
+  rowKey: row => `${row.sampleDate}:${row.groupName}:${row.segmentName}`,
   columns: {
-    periodStart: { label: 'Period start' },
-    member: { label: 'Member' },
-    sampleCount: { format: count },
+    sampleDate: { label: 'Date', format: { kind: 'date' } },
+    groupName: { label: 'Group' },
+    segmentName: { label: 'Segment' },
+    sampleCount: { format: countFormat },
   },
   evidence: { id: 'samples', glossaryIds: ['sampleCount'] },
 });
-// Compare current and previous periods from the same displayed result.
 const totalsContent = totalsView.content(result => (
-  <VisualizationWidget
-    dataset={totals}
-    source={result}
-    title={
-      result.loading || result.input.period.comparison
-        ? 'Period comparison'
-        : 'Selected period'
-    }
-  >
-    {rows =>
-      result.loading ? null : result.input.period.comparison ? (
-        <Comparison
-          label="Samples"
-          current={{
-            value: rows[0]!.currentCount,
-            formattedValue: formatCount(rows[0]!.currentCount),
-            periodLabel: periodLabel(result.input.period.range),
-          }}
-          previous={{
-            value: rows[0]!.previousCount,
-            formattedValue: formatCount(rows[0]!.previousCount, {
-              missing: 'Not available',
-            }),
-            periodLabel: periodLabel(result.input.period.comparison),
-          }}
-        />
-      ) : (
-        <Ranking
-          items={[
-            {
-              id: 'selected',
-              label: periodLabel(result.input.period.range),
-              value: rows[0]!.currentCount,
-            },
-          ]}
-        />
-      )
-    }
-  </VisualizationWidget>
+  <MetricWidget metric={totalSamples} source={result} />
 ));
 const trendContent = trendView.content(result => (
   <VisualizationWidget
@@ -461,16 +414,25 @@ const trendContent = trendView.content(result => (
     breakdown={trendView.breakdown('grain')}
   >
     {rows => (
-      <ComposedChart
+      <Chart
         ariaLabel="Samples over time"
-        data={rows}
-        valueFormat={count}
-      >
-        <ComposedChart.XAxis dataKey="periodStart" />
-        <ComposedChart.YAxis />
-        <ComposedChart.Line dataKey="sampleCount" name="Samples" />
-        <ComposedChart.Tooltip />
-      </ComposedChart>
+        rows={rows}
+        x="periodStart"
+        valueFormat={countFormat}
+        series={[
+          {
+            id: 'samples',
+            label: 'Samples',
+            mark: 'line',
+            value: 'sampleCount',
+            // A dashed line shows the previous period under this one.
+            previous:
+              !result.loading && result.input.period.comparison
+                ? 'previousCount'
+                : undefined,
+          },
+        ]}
+      />
     )}
   </VisualizationWidget>
 ));
@@ -486,25 +448,25 @@ const memberContent = memberView.content(result => (
     breakdown={memberView.breakdown('breakdown')}
   >
     {rows => (
-      <ComposedChart
+      <Chart
         ariaLabel="Samples by member"
-        data={rows}
-        valueFormat={count}
-      >
-        <ComposedChart.XAxis dataKey="member" />
-        <ComposedChart.YAxis />
-        {!result.loading && result.input.period.comparison && (
-          <ComposedChart.Bar
-            dataKey="previousCount"
-            name="Previous period"
-            fill="var(--atbl-muted)"
-            fillOpacity={0.45}
-          />
-        )}
-        <ComposedChart.Bar dataKey="currentCount" name="Selected period" />
-        <ComposedChart.Tooltip />
-        <ComposedChart.Legend />
-      </ComposedChart>
+        rows={rows}
+        x="member"
+        valueFormat={countFormat}
+        series={[
+          {
+            id: 'samples',
+            label: 'Selected period',
+            mark: 'bar',
+            value: 'currentCount',
+            // Paired bars compare each member with the previous period.
+            previous:
+              !result.loading && result.input.period.comparison
+                ? 'previousCount'
+                : undefined,
+          },
+        ]}
+      />
     )}
   </VisualizationWidget>
 ));
@@ -524,7 +486,11 @@ const memberTableContent = memberView.content(result => (
   />
 ));
 const rowsContent = rowsView.content(result => (
-  <TableWidget dataset={sampleRows} source={result} title="Sample details" />
+  <TableWidget
+    dataset={sampleRows}
+    source={result}
+    title="Daily samples in the selected period"
+  />
 ));
 // Show this notice when scope or display choices differ from the original finding.
 // Back to finding restores both scope filters and display choices to their defaults.
@@ -569,6 +535,8 @@ const views = ['overview', 'data'] as const;
 function App() {
   const [view, setView] = useViewTab(views, 'overview');
   return (
+    // A Finding document is embedded without page actions; a standalone app
+    // keeps the toolbar for Refresh, About data, and export.
     <DataApp view={trendView} showToolbar={false}>
       <Stack>
         <FindingScope />

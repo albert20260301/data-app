@@ -1,0 +1,150 @@
+.altertable-chart-frame-custom {
+  --atbl-chart-axis-font-size: 12px;
+  display: grid;
+  gap: var(--atbl-space-md);
+  min-width: 0;
+  margin: 0;
+  font-family: var(--atbl-font);
+}
+.altertable-chart-frame-custom-plot {
+  position: relative;
+  min-width: 0;
+}
+.altertable-chart-frame-custom .altertable-tooltip-trigger {
+  display: block;
+}
+.altertable-chart-frame-custom-svg {
+  display: block;
+  overflow: visible;
+}
+.altertable-chart-frame-custom-placeholder {
+  display: flex;
+  align-items: flex-end;
+  gap: 12%;
+  height: var(--atbl-internal-plot-height, 220px);
+  padding: 0 6%;
+}
+.altertable-chart-frame-custom-placeholder > span {
+  flex: 1;
+}
+.altertable-chart-frame-custom-placeholder[data-kind='lines'] {
+  display: block;
+  padding: 0;
+}
+.altertable-chart-frame-custom-placeholder[data-kind='rows'] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10%;
+  padding: 4% 0;
+}
+.altertable-chart-frame-custom-placeholder[data-kind='cells'] {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 0;
+}
+/* A mark lifts its edge while inspected or focused, as every chart's marks do. */
+.altertable-chart-mark {
+  cursor: var(--atbl-cursor-action);
+  outline: none;
+  transition: opacity var(--atbl-duration-fast) var(--atbl-ease-standard);
+}
+.altertable-chart-group {
+  transition: opacity var(--atbl-duration-fast) var(--atbl-ease-standard);
+}
+/* The mark under the pointer, or with its menu open, stays; the rest recede.
+   Nothing is drawn around it, so any shape or group of shapes reads the same. */
+.altertable-chart-frame-custom-plot
+  svg:has(.altertable-chart-mark:is(:hover, [data-open]))
+  .altertable-chart-mark:not(:hover, [data-open]) {
+  opacity: 0.45;
+}
+/* A legend in the slot wraps as Chart's own key does, instead of in columns. */
+.altertable-chart-frame-custom-legend
+  .altertable-chart-legend:not([data-layout='vertical']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--atbl-space-xs) var(--atbl-space-md);
+}
+.altertable-chart-mark[data-dim],
+.altertable-chart-group[data-dim],
+.altertable-chart-frame-custom-legend [data-group][data-dim] {
+  opacity: 0.45;
+}
+.altertable-chart-axis-custom text {
+  fill: var(--atbl-muted);
+  font-size: var(--atbl-chart-axis-font-size);
+  font-variant-numeric: tabular-nums;
+}
+.altertable-chart-axis-custom-grid {
+  stroke: var(--atbl-border);
+  stroke-opacity: 0.6;
+  shape-rendering: crispEdges;
+}
+.altertable-color-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--atbl-space-xs) var(--atbl-space-sm);
+  color: var(--atbl-muted);
+  font-size: var(--atbl-type-meta-size);
+  font-variant-numeric: tabular-nums;
+}
+.altertable-color-legend-label {
+  color: var(--atbl-text);
+  font-weight: var(--atbl-type-label-weight);
+}
+.altertable-color-legend-ramp {
+  position: relative;
+  width: min(40%, 160px);
+  height: 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--atbl-border) 60%, transparent);
+}
+.altertable-color-legend-midpoint {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--atbl-muted);
+}
+.altertable-heatmap {
+  display: grid;
+  gap: var(--atbl-space-sm);
+  min-width: 0;
+}
+.altertable-chart-missing-ground {
+  fill: var(--atbl-surface);
+}
+.altertable-chart-missing-hatch {
+  stroke: var(--atbl-border);
+  stroke-width: 2;
+}
+.altertable-color-legend-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--atbl-space-xs);
+}
+.altertable-color-legend-missing svg {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--atbl-border);
+}
+.altertable-heatmap rect[data-missing] {
+  stroke: var(--atbl-border);
+  stroke-width: 1;
+}
+.altertable-chart-focus-ring rect {
+  fill: none;
+  stroke: var(--atbl-focus-color, var(--atbl-text));
+  stroke-width: 2px;
+  pointer-events: none;
+}
+.altertable-chart-focus-ring rect[data-halo] {
+  stroke: var(--atbl-surface);
+  stroke-width: 5px;
+}

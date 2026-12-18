@@ -12,16 +12,20 @@ request states to populate a shell.
 
 Custom controls own values and change handlers; use `useAppFilters()` for
 custom URL state. Use `<DataTable>` for custom tables and `<Tabs>`, `<Sheet>`,
-and `<HelpPopover>` for navigation and overlays.
+and `<HelpPopover>` for navigation and overlays; `useViewTab()` keeps a page's
+tab in the URL. `searchItems()` finds items in a complete local list, and
+`matchSearchText()` highlights a query in text, for `<SearchMatch>`.
 
 Standalone `<AboutData>`, glossary components, and `<PresentStory>` support
 custom inspection and presentation. Supply registered context and evidence, and
 derive findings from the displayed data. Standard widgets and `<DataApp>`
 already own these experiences.
 
-For framework mounting, `<DataAppProvider app={dataApp}>` supplies app identity, shared requests and one inspection sheet. Wrap custom shells in it; app components inherit identity and appearance.
-`mountDataApp()` installs styles. For a custom root using `DataAppProvider`, call
-`injectDataAppStyles()` before mounting; imports do not install styles.
+For framework mounting, `<DataAppProvider app={dataApp}>` supplies app identity,
+shared requests and one inspection sheet. Wrap custom shells in it; app
+components inherit identity and appearance. `mountDataApp()` installs styles.
+For a custom root using `DataAppProvider`, call `injectDataAppStyles()` before
+mounting; imports do not install styles.
 
 ## External links
 
@@ -72,13 +76,13 @@ function ExportActions({ exportRows }: { exportRows: () => void }) {
 }
 ```
 
-A standalone `<Tooltip>` works
-without a provider; wrap adjacent custom controls in `<TooltipProvider>` to share
-the first-hover delay and open subsequent hints immediately. Keyboard focus opens
-hints immediately. The pointer can move onto the hint to keep it visible; Escape
-or pressing the control dismisses it. Existing descriptions, child handlers, and
-refs are preserved. Native span props and `ref` target the wrapper; make that
-wrapper focusable for disabled controls or plain text.
+A standalone `<Tooltip>` works without a provider; wrap adjacent custom controls
+in `<TooltipProvider>` to share the first-hover delay and open subsequent hints
+immediately. Keyboard focus opens hints immediately. The pointer can move onto
+the hint to keep it visible; Escape or pressing the control dismisses it.
+Existing descriptions, child handlers, and refs are preserved. Native span props
+and `ref` target the wrapper; make that wrapper focusable for disabled controls
+or plain text.
 
 Keep tooltip content non-interactive. Use `<HelpPopover>` for links, actions,
 longer explanations, or information users must be able to open on touch devices.
@@ -104,8 +108,9 @@ function LoadingLabel() {
 
 ## Keyboard actions
 
-Use `isPlainKeyEvent()` from `@altertable/data-app-react/ui` in custom key handlers so local actions
-leave shortcut modifiers and IME composition untouched:
+Use `isPlainKeyEvent()` from `@altertable/data-app-react/ui` in custom key
+handlers so local actions leave shortcut modifiers and IME composition
+untouched:
 
 ```tsx
 function SearchInput() {
@@ -128,14 +133,14 @@ Pass `{ allowShift: true }` when the handler also supports Shift gestures.
 
 ## Choose a selection control
 
-Use `<DimensionPicker>` for typed field filters and `<ChoicePicker>` for searchable
-values.
+Use `<DimensionPicker>` for typed field filters and `<ChoicePicker>` for
+searchable values.
 
 Use `<MenuTrigger>`, `<MenuButton>`, `<MenuPopover>`, `<Menu>`, and `<MenuItem>`
-for commands or short choice menus
-such as sort order or display mode. Actions use `onAction`. Set
-`selectionMode="single"` for mutually exclusive choices (radio menu items), or
-`selectionMode="multiple"` for independent toggles (checkbox menu items). Keep search fields and form inputs outside menus.
+for commands or short choice menus such as sort order or display mode. Actions
+use `onAction`. Set `selectionMode="single"` for mutually exclusive choices
+(radio menu items), or `selectionMode="multiple"` for independent toggles
+(checkbox menu items). Keep search fields and form inputs outside menus.
 
 ```tsx
 <MenuTrigger>
@@ -164,117 +169,303 @@ Selection indicators derive from `selectionMode`; do not add checkbox markup.
 
 ## Charts
 
-Choose a chart using the [visualization guide](widgets.md#choose-a-visualization).
-Import `<BarChart>`, `<LineChart>`, `<AreaChart>`, `<PieChart>`, or `<ScatterChart>` from
-`@altertable/data-app-react/ui`; `<ComposedChart>` exposes the series primitives for custom plots.
-Compose the visual inside `<VisualizationWidget dataset={dataset} source={result}>`
-so rows, loading state, evidence, and inspection come from that dataset.
-Pass ordered items with unique, nonblank IDs, nonblank labels, and finite
-numbers; label a null dimension, such as `'Unknown'`, in the query. Bar and pie
-values must be nonnegative. Charts skip other items, report a diagnostic
-warning, and their widget tells viewers how many items are not shown; fix the
-query or mapping that produced them. Use `formatValue` for
-domain formatting.
+Pick a chart with the [visualization guide](widgets.md#choose-a-visualization),
+import it from `@altertable/data-app-react/ui`, and render it inside
+`<VisualizationWidget dataset={dataset} source={result}>`, which supplies rows,
+loading, evidence, and inspection. The query owns counting, windows, and
+cohorts; label null dimensions in it, such as `'Unknown'`. Rows a chart cannot
+draw are skipped and counted in the widget. For rows that come from no query,
+such as fixed reference data, pass them to the chart in a
+`<DataWidget title="…">` instead.
 
-Use `showYAxis` on interactive bar charts when readers need a numeric scale,
-including counts, ratios, and monetary amounts. Keep category names in the labels.
-Match `valueFormat` to the measure: `{ kind: 'count' }`, `{ kind: 'ratio' }`
-(fractions displayed as percentages), or `{ kind: 'currency', currency: 'USD' }`.
-The format applies consistently to the axis and tooltips. For other units, use
-the default number scale and name the unit in the chart title; `formatValue`
-customizes inspected values. For ranked categories, use `scrollToEnd={false}`
-to begin with the leading item; the default keeps the latest samples in view.
+Every chart shares these inputs:
 
-Line and area charts space samples equally; include missing periods and use
-composed charts for irregular intervals. Distinguish missing observations from zero.
-Pie slices represent mutually exclusive parts of one total; shares
-use the sum of supplied items, so include Other when showing a subset of the
-whole. Scatter points represent independent X/Y observations.
+- **Fields**: `x`, `id`, `label`, `value`, and each series accessor take a
+  field name, checked against the row type, or a function of the row.
+  Actions, menus, and tooltips receive the original row.
+- **`valueFormat`**: `{ kind: 'count' }` (`compact: true` for `1.2K`),
+  `{ kind: 'ratio' }` for fractions
+  shown as percentages (`signed: true` for a change, as `+2.4%`),
+  `{ kind: 'currency', currency: 'USD' }` (`compact: true` for `$1.2K`), or a
+  function such as `` value => `${value.toFixed(2)}s` ``.
+- **`unit`**: a plural such as `'visits'`, or
+  `{ one: 'visit', other: 'visits' }`; readings and menus add it to values.
+  `<Chart>` takes it on each series. Omit it when the format already names
+  the quantity, as currency does.
+- **`loading` and `empty`**: see
+  [Loading and empty states](#loading-and-empty-states).
+- **`itemActions` and `menu`**: see [Actions and menus](#actions-and-menus).
 
-Use `useSvgId()` for stable IDs when composing custom SVG definitions.
+### Time series and categories
 
-### Product analytics charts
-
-Use `<FunnelChart>`, `<RetentionChart>`, and `<JourneyChart>` from `@altertable/data-app-react/ui`
-inside `<VisualizationWidget>`. Derive inputs from the displayed rows; the
-binding owns loading, evidence, CSV, and story content. The query owns counting,
-conversion windows, and cohort definitions; these components visualize results.
-
-- `<FunnelChart>`: ordered steps and aligned, nonincreasing counts per population.
-- `<RetentionChart>`: numeric offsets, fractional rates (`0.25`, not `25`), retained
-  counts, and cohort size. Distinguish unobserved (`null`), observed zero, and
-  observed but still accumulating (`incomplete`) periods. Offset labels come from
-  supplied points; numeric spacing preserves elapsed distance.
-- `<JourneyChart>`: full ordered paths with counts and outcomes; preserve repeated
-  events and mark cut-off paths as `truncated`.
-
-Search [REFERENCE.md](../REFERENCE.md) for `FunnelChartSeries`,
-`RetentionChartPoint`, and `JourneyChartPath` before adapting displayed rows.
-
-### Composed charts
-
-Use `<ComposedChart>` from `@altertable/data-app-react/ui` for multiple series or mixed marks inside
-`<VisualizationWidget>`. Pass the displayed rows and select fields with `dataKey`.
-`<ComposedChart.Bar>`, `<ComposedChart.Line>`, and `<ComposedChart.Area>` share the
-standalone charts' themed series primitives; axes, scatter, tooltip, and reference
-primitives are also available.
-
-Declare shared measure semantics with `valueFormat` (currency, count, or ratio).
-Numeric Y axes automatically use a common k/M/B/T scale and precision derived from
-visible ticks; tooltips retain the measure format. Ratios use percentages without
-compact scaling. Set an axis `tickFormatter` or tooltip `formatter` to override
-presentation, including when different axes represent different units.
+`<Chart>` plots rows on a time axis when `x` gives a `Date` or ISO date, and
+on categories otherwise. Each series draws a `line` (default), `area`, or
+`bar`; series with the same `stack` add up, and `axis: 'end'` puts a second
+unit on its own axis. Return `null` for a missing value so the line breaks;
+fill missing periods with zero only where zero is true.
 
 ```tsx
-// ... revenueView and its revenue dataset
-const revenueContent = revenueView.content(result => (
-  <VisualizationWidget dataset={revenue} source={result}>
-    {rows => (
-      <ComposedChart
-        data={rows}
-        ariaLabel="Monthly revenue and target in euros"
-        valueFormat={{ kind: 'currency', currency: 'EUR' }}
-      >
-        <ComposedChart.XAxis dataKey="month" />
-        <ComposedChart.YAxis />
-        <ComposedChart.Tooltip />
-        <ComposedChart.Legend />
-        <ComposedChart.Bar dataKey="revenue" name="Revenue (€)" />
-        <ComposedChart.Line
-          dataKey="target"
-          name="Target (€)"
-          stroke="var(--atbl-chart-2)"
-        />
-      </ComposedChart>
-    )}
-  </VisualizationWidget>
-));
+<VisualizationWidget dataset={dailyLoad} source={result}>
+  {rows => (
+    <Chart
+      ariaLabel="Median page load, by day"
+      rows={rows}
+      x="day"
+      valueFormat={seconds => `${seconds.toFixed(2)}s`}
+      series={[
+        {
+          id: 'p50',
+          label: 'Median load',
+          mark: 'area',
+          value: 'p50',
+          previous: 'previousP50',
+          callouts: ['max', 'last'],
+        },
+      ]}
+    />
+  )}
+</VisualizationWidget>
 ```
 
-For irregular time intervals, use `<ComposedChart.XAxis>` with ISO dates, zoned
-ISO timestamps, or `Date` values; spacing follows elapsed time. Use `scale="utc"`
-for epoch milliseconds, or `type="category"` to keep date-like labels categorical.
-On UTC axes, supplied `ticks` and `tickFormatter` take precedence over automatic labels.
-Axes with `<ComposedChart.Bar>` reserve half the smallest date interval at both ends
-to keep edge bars inside the plot. An explicit `domain` overrides this spacing.
-Preserve missing measures as `null` and choose `connectNulls` deliberately; do not
-replace missing observations with zero.
+- **`previous`** reads the comparison period's value from the same row, so
+  the query or operation lines up each row with its counterpart, such as the
+  first day of each period. Name that period with `comparisonLabel`.
+- **`callouts`** label a series' `'min'`, `'max'`, or `'last'` value.
+- **`references`** draw labeled horizontal lines, such as
+  `[{ value: 500, label: 'Target' }]`; `axis: 'end'` measures one against the
+  second axis.
+- **Dragging** across a time chart narrows the widget's date filter, so the
+  query reruns and Back undoes it. Without a date filter, the drag zooms.
+  Only time charts select a range: other charts show the arrow, or the
+  action cursor when their marks have `itemActions`.
+- **`useChartLink()`**: pass one to charts that inspect, highlight, and zoom
+  together.
+- **Controlled state**: to keep zoom or hidden series, such as in the URL,
+  pass `zoom` with `onZoomChange`, or `hiddenSeries` with
+  `onHiddenSeriesChange`.
 
-Label series and units clearly. See component JSDoc and the
-[Recharts API](https://recharts.github.io/en-US/api/ComposedChart/) for options.
-The dataset owns loading, empty results, evidence, CSV, and story content; keep
-its columns aligned with the displayed measures.
+### Other charts
+
+Each takes `rows`, one per item below, and field names for what it reads.
+
+- **`<PieChart>`**, a part of one total. Shares use the rows' sum, so include
+  Other when showing a subset.
+- **`<Breakdown>`**, a part of an observed `total`. What the rows leave shows
+  hatched, named by `remainderLabel`.
+- **`<ScatterChart>`**, an observation with independent X and Y. `xFormat`
+  and `yFormat` write each axis.
+- **`<Heatmap>`**, a value at a pair of categories, such as weekday and hour.
+  `xOrder` and `yOrder` order them, `xFormat` and `yFormat` write their keys,
+  and `midpoint` colors either side of a value. A cell without a row is
+  hatched, never zero. Set `cellLabels={false}` when cells are too small for
+  their values, such as 7 × 24.
+- **`<RankedList>`**, an item such as a page, source, or country. `previous`
+  shows the change, `favorableDirection` colors it as good or bad news,
+  `selected` marks the active filter, and `limit` shows more on request.
+- **`<FunnelFlow>`**, a step toward one goal, the goal last. Use it for a
+  single funnel. `exits` fills the
+  space under each step, such as with a `<RankedList>` of where people went;
+  `columns` lines up several funnels.
+- **`<FunnelChart>`**, a step and a `group`, to compare funnels side by side.
+  Counts in `value` never grow from step to step.
+- **`<RetentionChart>`**, a cohort `group` at a numeric `offset`, with its
+  `cohortSize`, its `rate` as a fraction (`0.25`, not `25`), and its
+  `retained` count. Give each cohort a row per offset: leave `rate` and
+  `retained` `null` for a period not yet observed, and set `partial` on the
+  one still accumulating, usually each cohort's latest.
+- **`<JourneyChart>`**, a path: its events in order as `path`, repeats kept,
+  its `count`, and its `outcome`: `converted`, `dropped`, or `truncated` when
+  the path is cut off.
+
+FunnelChart and RetentionChart actions, menus, and tooltips receive the step
+or the period. Search [REFERENCE.md](../REFERENCE.md) for each chart's props.
+
+### Loading and empty states
+
+Every chart takes `loading` and `empty`. Loading draws the chart's shape at its
+final size, so nothing moves when data arrives. With no data, the shape
+recedes behind `empty` ("No data" by default). Say why it is empty and what to
+try; the first paragraph reads as the title:
+
+```tsx
+<RankedList
+  ariaLabel="Referrers"
+  loading={referrers.loading}
+  rows={referrers.value ?? []}
+  id="host"
+  label="host"
+  value="visits"
+  empty={
+    <>
+      <p>No referrers yet</p>
+      <p>Visits from other sites show up here.</p>
+    </>
+  }
+/>
+```
 
 ### Legends
 
-Include `<ComposedChart.Legend />` to derive labels and colored square markers from the series;
-omit it when no legend is needed. For any chart, compose `<ChartLegend>` with
-`<ChartLegend.Item>`, `<ChartLegend.Marker>`, and `<ChartLegend.Label>` using the
-same names and colors as the plot. `<PieChart>` includes a legend by default; `showLegend={false}` omits it.
+A chart with several series has a legend that highlights a series on hover
+and hides it on click. `<PieChart showLegend={false}>` hides its key from
+sight but keeps it for keyboards and screen readers. To key another visual,
+compose `<ChartLegend>` from `.Item`, `.Marker`, and `.Label` with the plot's
+names and colors.
 
-`<ComposedChart.Legend />` already emphasizes the hovered series and focuses the
-clicked ones, so do not add show/hide toggles. A legend `onClick` replaces that
-behavior and leaves series visibility to the app.
+### Actions and menus
+
+`itemActions` returns a row's `MenuAction`s, and `menu` returns more entries.
+A press runs the sole action, or the one marked `primary`; otherwise it opens
+the menu. Right-click, Shift+F10, or the Menu key always opens it, with copy
+entries for the item, its reading, and the whole table. An entry runs
+`onSelect`, follows `href`, or both, and may have an `icon` or `detail`;
+`kind: 'submenu'` nests entries and `kind: 'checkboxes'` toggles them.
+
+```tsx
+<Chart
+  // ... ariaLabel, rows, x, and series
+  itemActions={row => [
+    {
+      id: 'open-report',
+      label: 'Open channel report',
+      href: `/channels/${row.channel}`,
+    },
+  ]}
+/>
+```
+
+To draw menus yourself, wrap charts in
+`<VisualizationProvider renderMenu={request => …}>` and call
+`request.onClose()` when the menu closes.
+Render `<ActionMenu {...request} sections={…} />` to extend the default.
+
+### Slots
+
+A slot takes typed state and returns content; the chart keeps placement,
+hover, and accessibility. Wrap the exported default to extend it, or return
+`null` to leave the slot empty.
+
+| Slot      | On                       | Receives                      | Default                                                               |
+| --------- | ------------------------ | ----------------------------- | --------------------------------------------------------------------- |
+| `tooltip` | Chart, Funnel, Retention | the reading, values formatted | `ChartTooltipContent`                                                 |
+| `tooltip` | Pie, Scatter, Heatmap    | the reading, values formatted | `PieTooltipContent`, `ScatterTooltipContent`, `HeatmapTooltipContent` |
+| `tooltip` | ChartFrame               | the row                       | its label over its reading                                            |
+| `center`  | Pie                      | `{ totalText, unit, active }` | `PieCenter`                                                           |
+| `toolbar` | Chart                    | `{ zoom, resetZoom }`         | `ChartToolbarContent`                                                 |
+| `card`    | Journey                  | the step, values formatted    | `JourneyCardContent`                                                  |
+
+A Journey `card` renders inside a button, so keep it text.
+
+### Draw a chart no component covers
+
+Use `<ChartFrame>`, not raw SVG: it gives the drawing every chart's loading
+and empty states, tooltips, menus, keyboard navigation, hover, and focus
+rings. Add no hover or focus styles of your own. Give it `rows`, one per mark,
+with a `label` and a `reading` (a line per value): they make the tooltip and
+accessible name. Its child draws inside an `<svg>` of the frame's size;
+`height` is a number, or a function of the width.
+
+```tsx
+<ChartFrame
+  ariaLabel="Quota attainment by rep"
+  rows={reps}
+  label={rep => rep.name}
+  reading={rep => `Won: ${usd(rep.won)}\nTarget: ${usd(rep.target)}`}
+  height={reps.length * 40 + 28}
+>
+  {({ width, height, mark }) => {
+    const x = scaleLinear({ domain: [0, maxTarget], range: [96, width] });
+    const y = scaleBand({
+      keys: reps.map(rep => rep.id),
+      range: [0, height - 28],
+    });
+    return (
+      <>
+        <ChartAxis
+          scale={x}
+          side="bottom"
+          at={height - 28}
+          grid={height - 28}
+        />
+        {reps.map(rep => (
+          <rect
+            key={rep.id}
+            {...mark(rep)}
+            x={x(0)}
+            y={y(rep.id)}
+            width={x(rep.won) - x(0)}
+            height={y.bandwidth}
+            style={{ fill: 'var(--atbl-chart-1)' }}
+          />
+        ))}
+      </>
+    );
+  }}
+</ChartFrame>
+```
+
+- **Marks**: spread `mark(row)` on the shape, or `<g>`, that draws each row.
+  A `<g>` answers the pointer only where it paints, so give a thin mark, such
+  as a line or a short bar, a transparent `<rect>` over its whole band. When
+  marks form a grid, pass `cell` as zero-based `{ row, column }`, so arrow
+  keys follow it.
+- **Scales**: `scaleLinear`, `scaleBand`, and `scaleTime` place marks. For a
+  vertical value axis, reverse the range, as `range: [plotBottom, plotTop]`.
+- **Paths**: `linePath(points)` and `areaPath(points, plotBottom)` draw as
+  `<Chart>` does; `areaPath(high, low)` fills a range between two lines.
+- **Axes**: `<ChartAxis>` labels a scale. `at` is the plot's edge on that
+  `side`, `grid` the gridline length, and `format` gets a number, a band key,
+  or a `Date`. A time axis picks round dates in UTC and skips labels that
+  would overlap. Leave room: the widest left label's `measure` plus 8, half
+  the first and last bottom labels on each side, and about 28 pixels below.
+- **Text**: write it with `<PlotLabel>`, which stays readable over marks and
+  inside the plot; other `<text>` is reported. Pass a mark's fill as `inside`
+  for text on it, a series' `color` for its name, and `variant="note"` for
+  names of places.
+- **Fitting labels**: `measure(text, variant)` gives a label's width as
+  `<PlotLabel>` draws it. To place labels that may collide, such as values at
+  line ends, use
+  `spreadLabels(rows, row => y(row.value), { within: [plotTop, plotBottom] })`.
+- **Reference lines**: draw a target or now with `<ChartReferenceLine>`
+  (scale, `side`, `value`, `span`, `label`) after the marks.
+- **Legend**: pass a `<ColorLegend>` or `<ChartLegend>` as `legend`. To let an
+  entry pick out its marks, give the frame `group` and the entry
+  `<ChartLegend.Item group={key}>`; focusing a mark picks out its group too.
+  Spread `inGroup(key)` on a line that is no mark, so it recedes with its
+  group. A `hollow` line marker is dashed, for a forecast.
+- **Loading**: pass `loading` with the nearest `shape`: `columns` (default),
+  `rows`, `lines`, or `cells`.
+- **IDs**: `useSvgId()` gives stable IDs, such as for a gradient.
+- **Evidence**: a drawing whose data is not a query result needs no
+  `evidence` in its `<DataWidget>`.
+
+Fill through `style`, so themes apply:
+
+| For                                        | Use                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| Open-ended series                          | `chartColor(id)`                                                               |
+| A fixed set                                | `var(--atbl-chart-1)` to `var(--atbl-chart-10)`, or `chartPaletteColor(index)` |
+| Intensity                                  | `colorScale({ domain })`; `midpoint` splits it in two                          |
+| Ordered answers either side of neutral     | `divergingColors(count)`                                                       |
+| Gains and losses                           | `var(--atbl-positive)`, `var(--atbl-negative, var(--atbl-danger))`             |
+| What needs attention, without being a loss | `var(--atbl-warning)`                                                          |
+| Text, ticks, and markers drawn on the plot | `var(--atbl-text)`, or `var(--atbl-muted)` for secondary marks                 |
+| Backgrounds such as ranges or bands        | `var(--atbl-border)`, or a series color at `fillOpacity: 0.2`                  |
+| No data                                    | `missingFill`, keyed by `<ColorLegend missing="No data">`                      |
+| A mark still open, such as an incident     | `ongoingFill(color)`                                                           |
+| Text on a fill                             | `<PlotLabel inside={fill}>`; in HTML, `color: textColorOn(fill)`               |
+
+### Deprecated
+
+| Instead of                                                    | Use                   |
+| ------------------------------------------------------------- | --------------------- |
+| `<LineChart>`, `<AreaChart>`, `<BarChart>`, `<ComposedChart>` | `<Chart>`             |
+| `<Ranking>`                                                   | `<RankedList>`        |
+| `steps` and `series` on `<FunnelChart>`                       | `rows`                |
+| `series` on `<RetentionChart>`, and `incomplete`              | `rows`, and `partial` |
+| `paths` on `<JourneyChart>`                                   | `rows`                |
+| `ExplorationAction`                                           | `MenuAction`          |
+| `useChartCursorGroup()`                                       | `useChartLink()`      |
 
 ## Filter controls
 
@@ -313,23 +504,26 @@ function FilterChoices() {
 }
 ```
 
-A standalone `<Checkbox>` uses `checked` and `onChange`; group items use `value`.
+A standalone `<Checkbox>` uses `checked` and `onChange`; group items use
+`value`.
 
 Use `<FilterBar>` to arrange predicates and `<ControlBar>` for a row of mixed
-search, filter, and display controls. Use `<FilterActions>` for Clear or paired Apply/Cancel actions on
-app-owned drafts; provide the handlers for your applied state.
+search, filter, and display controls. Use `<FilterActions>` for Clear or paired
+Apply/Cancel actions on app-owned drafts; provide the handlers for your applied
+state.
 
 Use `<NumberFilterPicker>` for a numeric predicate popover or numeric fields
 for inline forms.
 
 Use `<Button variant="primary">` for the main committing action, such as Apply.
-Use outline and ghost buttons for secondary actions.
-Use `<Button variant="inline">` for actions within text or table cells. Use buttons for opening sheets and links for URL navigation.
+Use outline and ghost buttons for secondary actions, and
+`<Button variant="inline">` for actions within text or table cells. Use buttons
+for opening sheets and links for URL navigation.
 
 ## Datetime selection
 
-Prefer a [datetime filter](filters.md#date-ranges)
-for generated controls and URL state. For custom screens, `<DateTimeRangePicker>`
-accepts the same `DateTimeRange` and preset sets, with calendar and natural-language
-entry. Pass `policy={period.policy}` to apply a date filter's coverage and time
-zone. See its props in [REFERENCE.md](../REFERENCE.md).
+Prefer a [datetime filter](filters.md#date-ranges) for generated controls and
+URL state. For custom screens, `<DateTimeRangePicker>` accepts the same
+`DateTimeRange` and preset sets, with calendar and natural-language entry. Pass
+`policy={period.policy}` to apply a date filter's coverage and time zone. See
+its props in [REFERENCE.md](../REFERENCE.md).

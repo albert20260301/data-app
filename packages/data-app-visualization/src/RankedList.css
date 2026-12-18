@@ -1,0 +1,193 @@
+.altertable-ranked-list {
+  --atbl-ranked-tone: var(--atbl-chart-1);
+  min-width: 0;
+  font-size: var(--atbl-type-body-size);
+}
+.altertable-ranked-list > ul {
+  --atbl-internal-ranked-gap: 4px;
+  display: grid;
+  /* Long names shorten to the list's width instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--atbl-internal-ranked-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.altertable-ranked-headings,
+.altertable-ranked-row {
+  display: flex;
+  align-items: center;
+  gap: var(--atbl-space-sm);
+  padding-inline: 10px;
+}
+.altertable-ranked-headings {
+  margin-bottom: var(--atbl-space-xs);
+  color: var(--atbl-muted);
+  font-size: var(--atbl-type-meta-size);
+}
+.altertable-ranked-row {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--atbl-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+/* Each row also takes the gap below it, so moving between two never misses. */
+.altertable-ranked-row:is(button, a)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--atbl-internal-ranked-gap));
+  z-index: -2;
+}
+.altertable-ranked-row:is(button, a) {
+  cursor: var(--atbl-cursor-action);
+  transition: background-color var(--atbl-duration-fast)
+    var(--atbl-ease-standard);
+}
+.altertable-ranked-row:is(button, a):is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--atbl-text) 5%, transparent);
+}
+.altertable-ranked-row[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--atbl-ranked-tone) 10%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--atbl-ranked-tone) 50%, transparent);
+  font-weight: var(--atbl-type-label-weight);
+}
+.altertable-ranked-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--atbl-radius-control);
+  background: color-mix(in oklab, var(--atbl-ranked-tone) 14%, transparent);
+  transform-origin: left;
+  transition-property: width, transform;
+  transition-duration: var(--atbl-duration-slow);
+  transition-timing-function: var(--atbl-ease-enter);
+}
+@starting-style {
+  .altertable-ranked-fill {
+    transform: scaleX(0);
+  }
+}
+.altertable-ranked-label {
+  /* Inline content, so a long name ends in an ellipsis. */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.altertable-ranked-label > :is(svg, img, span:has(> svg)) {
+  margin-inline-end: var(--atbl-space-xs);
+  vertical-align: -0.2em;
+}
+.altertable-ranked-detail,
+.altertable-ranked-change,
+.altertable-ranked-value {
+  flex: none;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.altertable-ranked-row .altertable-ranked-detail,
+.altertable-ranked-row .altertable-ranked-change {
+  font-size: var(--atbl-type-meta-size);
+}
+.altertable-ranked-row .altertable-ranked-detail {
+  color: var(--atbl-muted);
+}
+.altertable-ranked-row .altertable-ranked-value {
+  font-weight: var(--atbl-type-label-weight);
+}
+/* Headings line every row's numbers up under them. */
+.altertable-ranked-list[data-headings]
+  :is(.altertable-ranked-detail, .altertable-ranked-change) {
+  width: 3rem;
+}
+.altertable-ranked-list[data-headings] .altertable-ranked-value {
+  width: 4rem;
+}
+.altertable-ranked-change[data-tone='positive'] {
+  color: var(--atbl-positive);
+}
+.altertable-ranked-change[data-tone='negative'] {
+  color: var(--atbl-danger);
+}
+.altertable-ranked-row .altertable-ranked-change[data-tone='neutral'] {
+  color: var(--atbl-muted);
+}
+.altertable-ranked-more {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--atbl-radius-control);
+  background: none;
+  color: var(--atbl-muted);
+  font: inherit;
+  font-size: var(--atbl-type-meta-size);
+  font-variant-numeric: tabular-nums;
+  cursor: var(--atbl-cursor-action);
+}
+.altertable-ranked-more:hover {
+  color: var(--atbl-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .altertable-ranked-fill,
+  .altertable-ranked-row {
+    transition: none;
+  }
+}
+
+/* Rows' shape: a fill that shortens down the list, and a value at the end. */
+.altertable-ranked-placeholder {
+  display: grid;
+  gap: 4px;
+}
+.altertable-ranked-placeholder .altertable-ranked-row {
+  justify-content: space-between;
+}
+.altertable-ranked-placeholder .altertable-placeholder-shape {
+  height: 100%;
+  border-radius: var(--atbl-radius-control);
+}
+.altertable-ranked-placeholder .altertable-placeholder-shape:last-child {
+  flex: none;
+  width: 4ch;
+  height: 12px;
+}
+
+.altertable-ranked-list li:has(> .altertable-ranked-actions) {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.altertable-ranked-actions {
+  display: none;
+}
+/* Rows and their disclosure meet the 44px touch target on touch screens. */
+@media (any-pointer: coarse) {
+  .altertable-ranked-actions {
+    display: inline-flex;
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .altertable-ranked-row {
+    height: 44px;
+  }
+  .altertable-ranked-more {
+    min-height: 44px;
+  }
+  .altertable-ranked-more {
+    min-width: 44px;
+  }
+}

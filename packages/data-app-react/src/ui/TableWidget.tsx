@@ -1,3 +1,12 @@
+import { Skeleton } from '@altertable/data-app-visualization';
+import { Button } from '@altertable/data-app-visualization/internal';
+import { classNames } from '@altertable/data-app-visualization/internal';
+import {
+  useAuthoringWarning,
+  useShownItems,
+} from '@altertable/data-app-visualization/internal';
+import { AppIcon } from '@altertable/data-app-visualization/internal';
+import { Tooltip } from '@altertable/data-app-visualization/internal';
 import { formatCount, pluralize } from '@altertable/data-app/format';
 import {
   assertAuthoring,
@@ -16,15 +25,11 @@ import {
 } from 'react';
 
 import { useDateFormatting } from '../date-formatting.ts';
-import { Button } from './Button.tsx';
-import { classNames } from './classNames.ts';
-import { useAuthoringWarning, useShownItems } from './data-warnings.ts';
 import {
   DataTableEmptyRow,
   DataTableSearchField,
   type DataTableSearch,
 } from './DataTable.tsx';
-import { AppIcon } from './icons.ts';
 import { type EmptyContent } from './presentation.ts';
 import { type WidgetStatus } from './RequestHint.tsx';
 import {
@@ -32,7 +37,6 @@ import {
   type SearchHit,
   type SearchItemsOptions,
 } from './searchItems.ts';
-import { Skeleton } from './Skeleton.tsx';
 import {
   compareRows,
   isActiveFilter,
@@ -47,7 +51,6 @@ import {
   type TableSort,
 } from './table-data.ts';
 import { describeFilter, TableColumnHeader } from './TableColumnHeader.tsx';
-import { Tooltip } from './Tooltip.tsx';
 import { VisualizationWidget } from './VisualizationWidget.tsx';
 import { type WidgetEvidence } from './WidgetEvidence.ts';
 

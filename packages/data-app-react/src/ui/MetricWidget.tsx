@@ -1,17 +1,17 @@
+import { Skeleton } from '@altertable/data-app-visualization';
+import { classNames } from '@altertable/data-app-visualization/internal';
 import { formatMetric, type MetricFormat } from '@altertable/data-app/format';
 import type { MetricReading } from '@altertable/data-app/internal';
 import type { ReactNode, ComponentProps } from 'react';
 
 import { useDateFormatting } from '../date-formatting.ts';
 import type { InspectionRecords } from './AboutData.tsx';
-import { classNames } from './classNames.ts';
 import {
   comparisonChange,
   type MetricComparison,
 } from './metric-comparison.ts';
 import { metricComparison, type MetricDefinition } from './metric.ts';
 import type { WidgetStatus } from './RequestHint.tsx';
-import { Skeleton } from './Skeleton.tsx';
 import { TrendChange } from './TrendChange.tsx';
 import { VisualizationWidget } from './VisualizationWidget.tsx';
 import type { WidgetEvidence } from './WidgetEvidence.ts';

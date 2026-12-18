@@ -47,9 +47,10 @@ export type {
   TableFilters,
   TableColumnFilter,
 } from '../ui/TableWidget.tsx';
-export { chartColor, chartPaletteColor } from '../ui/chartColor.ts';
-export { Breakdown } from '../ui/Breakdown.tsx';
-export type { BreakdownItem, BreakdownProps } from '../ui/Breakdown.tsx';
+export {
+  chartColor,
+  chartPaletteColor,
+} from '@altertable/data-app-visualization';
 export { Ranking } from '../ui/Ranking.tsx';
 export type { RankingItem, RankingProps } from '../ui/Ranking.tsx';
 export { Comparison } from '../ui/Comparison.tsx';
@@ -58,8 +59,8 @@ export { MetricWidget } from '../widgets.tsx';
 export type { MetricWidgetProps } from '../widgets.tsx';
 export { EmptyState } from '../ui/EmptyState.tsx';
 export type { EmptyStateProps } from '../ui/EmptyState.tsx';
-export { Skeleton } from '../ui/Skeleton.tsx';
-export type { SkeletonProps } from '../ui/Skeleton.tsx';
+export { Skeleton } from '@altertable/data-app-visualization';
+export type { SkeletonProps } from '@altertable/data-app-visualization';
 export { DataSection } from '../ui/DataSection.tsx';
 export type { DataSectionProps } from '../ui/DataSection.tsx';
 export { UpdatedAt } from '../ui/UpdatedAt.tsx';
@@ -82,10 +83,16 @@ export type {
 } from '../ui/data-identifiers.tsx';
 export { IconButton } from '../ui/IconButton.tsx';
 export type { IconButtonProps } from '../ui/IconButton.tsx';
-export { Tooltip, TooltipProvider } from '../ui/Tooltip.tsx';
-export type { TooltipProps, TooltipProviderProps } from '../ui/Tooltip.tsx';
-export { Button } from '../ui/Button.tsx';
-export type { ButtonProps } from '../ui/Button.tsx';
+export {
+  Tooltip,
+  TooltipProvider,
+} from '@altertable/data-app-visualization/internal';
+export type {
+  TooltipProps,
+  TooltipProviderProps,
+} from '@altertable/data-app-visualization/internal';
+export { Button } from '@altertable/data-app-visualization/internal';
+export type { ButtonProps } from '@altertable/data-app-visualization/internal';
 export type { MetricDefinition } from '../ui/metric.ts';
 export type { MetricValues } from '@altertable/data-app/internal';
 

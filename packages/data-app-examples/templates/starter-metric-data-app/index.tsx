@@ -5,20 +5,17 @@ import {
   DataApp,
   DataSection,
   VisualizationWidget,
-  Ranking,
   Grid,
   GridItem,
   mountDataApp,
 } from '@altertable/data-app-react';
-import { BarChart } from '@altertable/data-app-react/ui';
-import { choiceFilter, parseCount } from '@altertable/data-app/contract';
-import { formatCount } from '@altertable/data-app/format';
+import { Chart, RankedList } from '@altertable/data-app-react/ui';
+import { choiceFilter } from '@altertable/data-app/contract';
 export const dataApp = defineDataApp({
   // Replace the demo title, description, and scope labels with the app's identity.
   title: 'Sample metric',
   description: 'Explore sample volume across groups and segments.',
   scope: { organization: 'demo', environment: 'sample' },
-  appearance: { theme: 'system' },
   // starter_sample_counts is the seeded semantic view for fictional sample counts.
   // Replace these queries with verified sources before publishing.
   queries: {
@@ -73,18 +70,17 @@ export const operations = dataApp.defineOperations({
   sampleCountsByGroup: dataApp.defineOperation({
     filters: { groupName },
     policy: { maxQueryRows: 10 },
-    async run({ query }, { groupName }) {
-      const queryResult = await query('sampleCountsByGroup', { groupName });
-      return queryResult.rows.map(
-        (row): { groupName: 'Alpha' | 'Beta'; sampleCount: number } => {
-          if (row.group_name !== 'Alpha' && row.group_name !== 'Beta')
-            throw new Error('Unexpected fixture group.');
-          return {
-            groupName: row.group_name,
-            sampleCount: parseCount(row.sample_count),
-          };
-        }
-      );
+    async run({ query }, input) {
+      const queryResult = await query('sampleCountsByGroup', {
+        groupName: input.groupName,
+      });
+      // Narrow each group to the filter's options, so the drill action can
+      // select it. Groups that come from the source belong in a dimension.
+      return queryResult.rows.map(row => {
+        if (!groupName.valid(row.group_name))
+          throw new Error(`Group ${row.group_name} is not a filter option.`);
+        return { groupName: row.group_name, sampleCount: row.sample_count };
+      });
     },
   }),
   sampleCountsBySegment: dataApp.defineOperation({
@@ -94,7 +90,7 @@ export const operations = dataApp.defineOperations({
       const queryResult = await query('sampleCountsBySegment', { groupName });
       return queryResult.rows.map(row => ({
         segmentName: row.segment_name,
-        sampleCount: parseCount(row.sample_count),
+        sampleCount: row.sample_count,
       }));
     },
   }),
@@ -171,16 +167,20 @@ const groupContent = sampleCountsView.content(result => (
     actions={groupActions}
   >
     {(rows, actions) => (
-      <BarChart
+      <Chart
         ariaLabel="Sample counts by group"
-        unit="samples"
-        items={rows.map(row => ({
-          ...row,
-          id: row.groupName,
-          label: `${row.groupName} · ${formatCount(row.sampleCount, { compact: true })}`,
-          value: row.sampleCount,
-        }))}
-        horizontalGrid={false}
+        rows={rows}
+        x="groupName"
+        valueFormat={{ kind: 'count' }}
+        series={[
+          {
+            id: 'samples',
+            label: 'Samples',
+            unit: 'samples',
+            mark: 'bar',
+            value: 'sampleCount',
+          },
+        ]}
         itemActions={actions}
       />
     )}
@@ -193,19 +193,22 @@ const segmentContent = segmentCountsView.content(result => (
     title="Samples by segment"
   >
     {rows => (
-      <Ranking
-        aria-label="Sample counts by segment"
-        items={rows.map(row => ({
-          id: row.segmentName,
-          label: row.segmentName,
-          value: row.sampleCount,
-        }))}
+      <RankedList
+        ariaLabel="Sample counts by segment"
+        rows={rows}
+        id="segmentName"
+        label="segmentName"
+        value="sampleCount"
+        valueFormat={{ kind: 'count' }}
+        unit="samples"
       />
     )}
   </VisualizationWidget>
 ));
 function App() {
   return (
+    // A metric illustration is embedded without page actions; a standalone
+    // app keeps the toolbar for Refresh, About data, and export.
     <DataApp view={sampleCountsView} showToolbar={false}>
       <Grid columns={3}>
         <GridItem span={2}>

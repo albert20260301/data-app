@@ -1,0 +1,70 @@
+.altertable-tooltip-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+.altertable-tooltip-trigger[data-variant='chart'] {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+/* A trigger shared by a chart's samples leaves their layout to the chart. */
+.altertable-tooltip-trigger.altertable-chart-samples[data-variant='chart'] {
+  display: contents;
+}
+.altertable-tooltip-content {
+  z-index: 1300;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 24px));
+  padding: 6px 9px;
+  border: 1px solid var(--atbl-border);
+  border-radius: var(--atbl-radius-control);
+  background: var(--atbl-surface);
+  color: var(--atbl-text);
+  box-shadow: var(--atbl-shadow-overlay);
+  font: var(--atbl-type-meta-weight)
+    var(--atbl-type-meta-size)/var(--atbl-type-label-leading) var(--atbl-font);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: altertable-tooltip-in var(--atbl-duration-fast) ease-out;
+}
+.altertable-tooltip-content[data-variant='hint'] {
+  pointer-events: auto;
+}
+.altertable-tooltip-content[data-instant] {
+  animation: none;
+}
+.altertable-tooltip-content[data-variant='chart'] {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.altertable-tooltip-content[data-variant='chart'] strong {
+  font-size: var(--atbl-type-body-size);
+  font-weight: var(--atbl-type-label-weight);
+  line-height: 1.2;
+}
+@keyframes altertable-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .altertable-tooltip-content {
+    animation: none;
+  }
+}
+
+.altertable-chart-tooltip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.altertable-chart-tooltip-more {
+  display: block;
+  padding-top: 2px;
+  color: var(--atbl-muted);
+}

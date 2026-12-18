@@ -28,7 +28,7 @@ describe('infrastructure cost dashboard', () => {
       exact: true,
     });
     const breakdown = app.getByLabel('Costs by service', { exact: true });
-    const mix = app.getByRole('application', {
+    const mix = app.getByRole('figure', {
       name: 'Service mix by customer',
       exact: true,
     });
@@ -219,7 +219,9 @@ describe('infrastructure cost dashboard', () => {
       .toBe(true);
     await expect
       .poll(() =>
-        page.getByLabel('Costs by service', { exact: true }).isVisible()
+        page
+          .getByRole('figure', { name: 'Costs by service', exact: true })
+          .isVisible()
       )
       .toBe(true);
     await page
@@ -228,10 +230,7 @@ describe('infrastructure cost dashboard', () => {
     await expect
       .poll(() =>
         page
-          .getByRole('application', {
-            name: 'Service mix by customer',
-            exact: true,
-          })
+          .getByRole('figure', { name: 'Service mix by customer', exact: true })
           .isVisible()
       )
       .toBe(true);

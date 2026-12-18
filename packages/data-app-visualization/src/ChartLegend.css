@@ -1,0 +1,193 @@
+.altertable-chart-legend-container {
+  container: atbl-chart-legend / inline-size;
+  min-width: 0;
+  width: 100%;
+}
+.altertable-chart-legend {
+  --atbl-internal-legend-row-gap: var(--atbl-space-sm);
+  --atbl-internal-legend-column-gap: var(--atbl-space-md);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--atbl-internal-legend-row-gap)
+    var(--atbl-internal-legend-column-gap);
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  list-style: none;
+  color: var(--atbl-text);
+  font-size: var(--atbl-type-meta-size);
+  line-height: var(--atbl-type-label-leading);
+  font-variant-numeric: tabular-nums;
+}
+.altertable-chart-legend[data-layout='vertical'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.altertable-chart-legend[data-align='center'] {
+  justify-content: center;
+}
+.altertable-chart-legend[data-align='end'] {
+  justify-content: end;
+}
+.altertable-chart-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--atbl-space-xs);
+  min-width: 0;
+  max-width: 100%;
+}
+.altertable-chart-legend-item:is(
+  [data-inactive],
+  [data-legend-muted],
+  [data-legend-excluded]
+) {
+  opacity: var(--atbl-internal-chart-muted-opacity);
+}
+.altertable-chart-legend-marker {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  vertical-align: middle;
+  flex: none;
+}
+.altertable-chart-legend-marker:not([data-kind='square']) {
+  width: 20px;
+  height: 12px;
+}
+/* An open mark: its outline in the series color around the surface. The
+   stroke straddles the shape's edge, so the marker shows past its box. */
+.altertable-chart-legend-marker[data-hollow] {
+  overflow: visible;
+}
+.altertable-chart-legend-marker[data-hollow]:is(
+    [data-kind='line'],
+    [data-kind='area']
+  )
+  > * {
+  fill: none;
+  stroke-dasharray: 4 3;
+  stroke-linecap: butt;
+}
+.altertable-chart-legend-marker[data-hollow][data-kind='line'] > circle {
+  display: none;
+}
+.altertable-chart-legend-marker[data-hollow]:not(
+    [data-kind='line'],
+    [data-kind='area']
+  )
+  > :is(rect, circle, path) {
+  fill: var(--atbl-surface);
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.altertable-chart-legend-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.altertable-chart-legend-action {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.altertable-chart-legend-action:where(button) {
+  position: relative;
+  transition: color var(--atbl-duration-fast) var(--atbl-ease-standard);
+}
+/* Each item also takes the gaps after and below it, so moving between two never misses. */
+.altertable-chart-legend-action:where(button)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  inset-block-end: calc(-1 * var(--atbl-internal-legend-row-gap));
+  inset-inline-end: calc(-1 * var(--atbl-internal-legend-column-gap));
+}
+.altertable-chart-legend-action:where(button):hover {
+  color: var(--atbl-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .altertable-chart-legend-action {
+    transition: none;
+  }
+}
+.altertable-chart-legend[data-layout='vertical'][data-align='center'] {
+  justify-items: center;
+}
+.altertable-chart-legend[data-layout='vertical'][data-align='end'] {
+  justify-items: end;
+}
+
+.altertable-chart-legend-overflow {
+  grid-column: -2 / -1;
+  min-width: 0;
+  color: var(--atbl-muted);
+}
+/* Long expanded legends scroll after eight rows; the collapse control stays in view. */
+.altertable-chart-legend[data-expanded] {
+  max-height: calc(8lh + 7 * var(--atbl-space-sm));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Keep focus rings inside the scrollport. */
+  margin: -2px;
+  padding: 2px;
+}
+.altertable-chart-legend[data-expanded] .altertable-chart-legend-overflow {
+  grid-column: 1 / -1;
+  position: sticky;
+  bottom: -2px;
+  padding-block: 2px;
+  background: var(--atbl-surface);
+}
+@container atbl-chart-legend (min-width: 240px) {
+  .altertable-chart-legend:is(
+    [data-layout='horizontal'],
+    [data-layout='single-row']
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container atbl-chart-legend (min-width: 480px) {
+  .altertable-chart-legend:is(
+    [data-layout='horizontal'],
+    [data-layout='single-row']
+  ) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container atbl-chart-legend (min-width: 720px) {
+  .altertable-chart-legend:is(
+    [data-layout='horizontal'],
+    [data-layout='single-row']
+  ) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.altertable-chart-legend[data-layout='single-row'] {
+  align-items: start;
+}
+@container atbl-chart-legend (width < 240px) {
+  .altertable-chart-legend[data-layout='single-row'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A 44px touch target that keeps the legend row's height. */
+@media (any-pointer: coarse) {
+  .altertable-chart-legend-action {
+    min-block-size: 44px;
+    margin-block: calc((1lh - 44px) / 2);
+  }
+}

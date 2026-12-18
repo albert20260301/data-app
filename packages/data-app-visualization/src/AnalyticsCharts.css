@@ -1,0 +1,293 @@
+.altertable-journey-chart {
+  --atbl-journey-tone: var(--atbl-chart-1);
+}
+.altertable-funnel-chart,
+.altertable-retention-chart,
+.altertable-journey-chart {
+  min-width: 0;
+  font-size: var(--atbl-type-meta-size);
+  font-variant-numeric: tabular-nums;
+}
+.altertable-funnel-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--atbl-space-xs) var(--atbl-space-md);
+  margin: 0 0 var(--atbl-space-sm);
+  color: var(--atbl-muted);
+  overflow-wrap: anywhere;
+}
+.altertable-funnel-summary strong {
+  color: var(--atbl-text);
+  font-size: var(--atbl-type-section-size);
+  font-weight: var(--atbl-type-label-weight);
+}
+.altertable-journey-scroll {
+  width: 100%;
+  max-height: 900px;
+  overflow: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline-start: 10px;
+}
+/* A tall flow still scrolls down, while its edges fade across. */
+.altertable-gradient-scroll.altertable-journey-scroll[data-axis='horizontal'] {
+  overflow-y: auto;
+}
+.altertable-journey-plot {
+  position: relative;
+}
+.altertable-journey-plot > svg {
+  position: absolute;
+  inset: 0;
+}
+.altertable-journey-stage {
+  position: absolute;
+  top: 0;
+  color: var(--atbl-muted);
+  scroll-snap-align: start;
+}
+.altertable-journey-node {
+  position: absolute;
+}
+.altertable-journey-bar {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  background: color-mix(in oklab, var(--atbl-muted) 55%, transparent);
+}
+.altertable-journey-node[data-event] .altertable-journey-bar {
+  background: var(--atbl-journey-tone);
+}
+
+/* Bands carry one tone, deepest at their events; the ones through the event in
+ * focus deepen further. A band into an outcome fades to the outcome's gray. */
+.altertable-journey-flow {
+  transition: opacity var(--atbl-duration-fast) var(--atbl-ease-standard);
+}
+.altertable-journey-gradient {
+  --atbl-internal-journey-from: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 34%,
+    transparent
+  );
+  --atbl-internal-journey-middle: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 16%,
+    transparent
+  );
+  --atbl-internal-journey-to: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 30%,
+    transparent
+  );
+}
+.altertable-journey-gradient[data-related] {
+  --atbl-internal-journey-from: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 60%,
+    transparent
+  );
+  --atbl-internal-journey-middle: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 34%,
+    transparent
+  );
+  --atbl-internal-journey-to: color-mix(
+    in oklab,
+    var(--atbl-journey-tone) 54%,
+    transparent
+  );
+}
+.altertable-journey-gradient[data-into='outcome'] {
+  --atbl-internal-journey-middle: color-mix(
+    in oklab,
+    var(--atbl-muted) 16%,
+    transparent
+  );
+  --atbl-internal-journey-to: color-mix(
+    in oklab,
+    var(--atbl-muted) 22%,
+    transparent
+  );
+}
+.altertable-journey-gradient[data-into='outcome'][data-related] {
+  --atbl-internal-journey-middle: color-mix(
+    in oklab,
+    var(--atbl-muted) 30%,
+    transparent
+  );
+  --atbl-internal-journey-to: color-mix(
+    in oklab,
+    var(--atbl-muted) 42%,
+    transparent
+  );
+}
+.altertable-journey-gradient > stop:nth-child(1) {
+  stop-color: var(--atbl-internal-journey-from);
+}
+.altertable-journey-gradient > stop:nth-child(2) {
+  stop-color: var(--atbl-internal-journey-middle);
+}
+.altertable-journey-gradient > stop:nth-child(3) {
+  stop-color: var(--atbl-internal-journey-to);
+}
+svg:has(path[data-related]) .altertable-journey-flow:not([data-related]) {
+  opacity: var(--atbl-internal-chart-muted-opacity);
+}
+
+/* A heading over its bar, not a card: the bar carries the size. */
+.altertable-journey-label {
+  position: absolute;
+  bottom: 100%;
+  left: -6px;
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  width: calc(100% + 6px);
+  margin-bottom: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--atbl-radius-control);
+  background: none;
+  color: var(--atbl-muted);
+  font: inherit;
+  font-size: var(--atbl-type-meta-size);
+  text-align: start;
+  cursor: var(--atbl-cursor-action);
+  transition: background-color var(--atbl-duration-fast)
+    var(--atbl-ease-standard);
+}
+.altertable-journey-label[data-expandable] {
+  width: calc(100% + 6px - 32px);
+}
+.altertable-journey-label:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: color-mix(in oklab, var(--atbl-text) 5%, transparent);
+}
+.altertable-journey-label strong {
+  color: var(--atbl-text);
+  font-weight: var(--atbl-type-label-weight);
+}
+.altertable-journey-name {
+  display: block;
+  overflow: hidden;
+  color: var(--atbl-text);
+  font-size: var(--atbl-type-label-size);
+  font-weight: var(--atbl-type-label-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Outcomes, such as Drop-off, read quieter than events. */
+.altertable-journey-node:not([data-event]) .altertable-journey-name {
+  color: var(--atbl-muted);
+  font-weight: var(--atbl-type-label-weight);
+}
+.altertable-journey-expand {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 10px;
+}
+.altertable-journey-expand svg {
+  transition: transform var(--atbl-duration-fast) var(--atbl-ease-standard);
+}
+.altertable-journey-expand[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+/* Leave room for the 44px touch-size expand button beside the heading. */
+@media (any-pointer: coarse) {
+  .altertable-journey-label[data-expandable] {
+    width: calc(100% + 6px - 48px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .altertable-journey-flow,
+  .altertable-journey-expand svg {
+    transition: none;
+  }
+}
+.altertable-journey-more {
+  position: absolute;
+  top: 100%;
+  left: -6px;
+  margin-top: 8px;
+}
+
+/* A narrow card: each step lists its events as rows, each over a bar as wide
+   as its share of the start. */
+.altertable-journey-plot[data-stacked] {
+  display: grid;
+  gap: var(--atbl-space-md);
+}
+.altertable-journey-column {
+  display: grid;
+  gap: 4px;
+}
+[data-stacked] .altertable-journey-stage {
+  position: static;
+  margin-bottom: var(--atbl-space-xs);
+  font-size: var(--atbl-type-meta-size);
+}
+[data-stacked] .altertable-journey-node {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-stacked] .altertable-journey-bar {
+  z-index: -1;
+  width: max(4px, var(--atbl-internal-journey-share, 0%));
+  border-radius: var(--atbl-radius-control);
+  background: color-mix(in oklab, var(--atbl-muted) 18%, transparent);
+}
+[data-stacked] .altertable-journey-node[data-event] .altertable-journey-bar {
+  background: color-mix(in oklab, var(--atbl-journey-tone) 22%, transparent);
+}
+[data-stacked]
+  :is(
+    .altertable-journey-label,
+    .altertable-journey-expand,
+    .altertable-journey-more
+  ) {
+  position: static;
+  margin: 0;
+}
+[data-stacked] .altertable-journey-label,
+[data-stacked] .altertable-journey-label[data-expandable] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 6px 10px;
+}
+[data-stacked] .altertable-journey-more {
+  flex-basis: 100%;
+  justify-self: start;
+}
+
+/* Columns of headings over slim bars, where each step's events go. */
+.altertable-journey-placeholder {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(16px, 6%, 48px);
+  min-height: 240px;
+  padding-block: var(--atbl-space-md);
+}
+.altertable-journey-placeholder > div {
+  display: grid;
+  align-content: center;
+  gap: 28px;
+}
+.altertable-journey-placeholder > div > div {
+  display: grid;
+  gap: 6px;
+}
+.altertable-journey-placeholder .altertable-placeholder-shape {
+  border-radius: var(--atbl-radius-control);
+}
+.altertable-journey-placeholder > div > div > :first-child {
+  width: 60%;
+  height: 10px;
+}
+.altertable-journey-placeholder > div > div > :last-child {
+  width: 8px;
+}

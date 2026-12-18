@@ -7,7 +7,7 @@ import {
   mountDataApp,
   VisualizationWidget,
 } from '@altertable/data-app-react';
-import { BarChart } from '@altertable/data-app-react/ui';
+import { Chart } from '@altertable/data-app-react/ui';
 import { choiceFilter } from '@altertable/data-app/contract';
 
 export const dataApp = defineDataApp({
@@ -15,7 +15,6 @@ export const dataApp = defineDataApp({
   title: 'Sample counts',
   description: 'Compare fictional sample counts across groups.',
   scope: { organization: 'demo', environment: 'sample' },
-  appearance: { theme: 'system' },
   queries: {
     sampleCountsByGroup: {
       // Fictional rows. Replace the CTE with an inspected source.
@@ -110,21 +109,25 @@ const countsContent = sampleCountsView.content(
       title="Samples by group"
     >
       {rows => (
-        <BarChart
+        <Chart
           ariaLabel="Sample counts by group"
-          unit="samples"
+          rows={rows}
+          x="groupName"
           valueFormat={{ kind: 'count' }}
-          showYAxis
-          scrollToEnd={false}
-          items={rows.map(row => ({
-            id: row.groupName,
-            label: row.groupName,
-            value: row.sampleCount,
-          }))}
+          series={[
+            {
+              id: 'samples',
+              label: 'Samples',
+              unit: 'samples',
+              mark: 'bar',
+              value: 'sampleCount',
+            },
+          ]}
         />
       )}
     </VisualizationWidget>
   ),
+  // A stable ID lets a host show this widget alone, with ?_widget=samples-by-group.
   { id: 'samples-by-group' }
 );
 

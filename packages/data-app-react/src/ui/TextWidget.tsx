@@ -1,9 +1,9 @@
+import { Skeleton } from '@altertable/data-app-visualization';
+import { classNames } from '@altertable/data-app-visualization/internal';
 import { type DataReading } from '@altertable/data-app/internal';
 import { type ReactNode } from 'react';
 
-import { classNames } from './classNames.ts';
 import { DataWidget, type DataWidgetProps } from './DataWidget.tsx';
-import { Skeleton } from './Skeleton.tsx';
 import { TextContent } from './TextContent.tsx';
 import { type WidgetEvidence } from './WidgetEvidence.ts';
 

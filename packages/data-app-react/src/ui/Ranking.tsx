@@ -1,8 +1,11 @@
+import { RankedList } from '@altertable/data-app-visualization';
+import {
+  hasLabel,
+  useAuthoringWarning,
+  useShownItems,
+} from '@altertable/data-app-visualization/internal';
 import { formatCount } from '@altertable/data-app/format';
-import { type ReactNode, type ComponentProps } from 'react';
-
-import { classNames } from './classNames.ts';
-import { hasLabel, useShownItems } from './data-warnings.ts';
+import { type ComponentProps, type ReactNode } from 'react';
 
 export type RankingItem = {
   id: string;
@@ -16,15 +19,18 @@ export type RankingProps = {
 } & Omit<ComponentProps<'ol'>, 'children'>;
 
 /** Ordered values scaled to the largest visible item, not shares of a whole.
- * Items without a finite, nonnegative value are skipped and reported as diagnostic warnings. */
+ * Items without a finite, nonnegative value are skipped and reported as diagnostic warnings.
+ * @deprecated Use `<RankedList>` from `@altertable/data-app-react/ui`, which adds the
+ * change since a previous period, row actions, and "Show more". */
 export function Ranking({
   items: suppliedItems,
   formatValue = formatCount,
   className,
-  ...props
+  'aria-label': ariaLabel = 'Ranking',
+  ...listProps
 }: RankingProps) {
   const items = useShownItems(
-    props['aria-label'] ?? 'Ranking',
+    ariaLabel,
     'items',
     suppliedItems,
     (item, unique) =>
@@ -34,24 +40,38 @@ export function Ranking({
           ? unique(item.id)
           : 'without a finite, nonnegative value'
   );
-  const max = Math.max(0, ...items.map(item => item.value));
-
+  // Other list props and formatters that return markup have no place to go.
+  const dropped = Object.keys(listProps);
+  const sample = items[0] && formatValue(items[0].value);
+  useAuthoringWarning(
+    ariaLabel,
+    [
+      'Ranking is deprecated. Use RankedList from @altertable/data-app-react/ui.',
+      dropped.length > 0 && `Ranking ignores ${dropped.join(', ')}.`,
+      sample != null &&
+        typeof sample !== 'string' &&
+        typeof sample !== 'number' &&
+        'Ranking shows values as counts when formatValue returns markup; use RankedList with valueFormat.',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+  const hasDetail = items.some(item => item.detail != null);
   return (
-    <ol {...props} className={classNames('altertable-ranking', className)}>
-      {items.map(item => (
-        <li key={item.id}>
-          <div className="altertable-ranking-reading">
-            <span>{item.label}</span>
-            <strong>{formatValue(item.value)}</strong>
-          </div>
-          <div className="altertable-ranking-track" aria-hidden="true">
-            <span style={{ width: `${max ? (item.value / max) * 100 : 0}%` }} />
-          </div>
-          {item.detail != null && (
-            <div className="altertable-ranking-detail">{item.detail}</div>
-          )}
-        </li>
-      ))}
-    </ol>
+    <RankedList
+      ariaLabel={ariaLabel}
+      className={className}
+      rows={items}
+      id="id"
+      label="label"
+      value="value"
+      detail={hasDetail ? 'detail' : undefined}
+      // RankedList formats values as text; a formatter that returns markup reads as a count.
+      valueFormat={value => {
+        const text = formatValue(value);
+        if (typeof text === 'string') return text;
+        return typeof text === 'number' ? String(text) : formatCount(value);
+      }}
+    />
   );
 }

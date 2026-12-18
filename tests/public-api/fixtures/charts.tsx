@@ -1,0 +1,520 @@
+import { Ranking } from '@altertable/data-app-react';
+import {
+  ActionMenu,
+  BarChart,
+  Chart,
+  ComposedChart,
+  ChartTooltipContent,
+  FunnelFlow,
+  injectDataAppStyles,
+  PieChart,
+  RankedList,
+  ScatterChart,
+  ScatterTooltipContent,
+  useChartLink,
+  type ChartRange,
+  VisualizationProvider,
+} from '@altertable/data-app-react/ui';
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+
+injectDataAppStyles();
+const day = 86_400_000;
+const days = [2.4, 2.8, 3.34, 3.1, 0.87].map((seconds, index) => ({
+  day: new Date(Date.UTC(2026, 11, 1) + index * day),
+  seconds,
+  previous: index === 4 ? 2.9 : 2.5,
+  errors: index + 1,
+}));
+const pages = [
+  { path: '/', visitors: 1200, previous: 1000 },
+  { path: '/pricing', visitors: 300, previous: 400 },
+  { path: '/docs', visitors: 100, previous: null },
+];
+const route = [
+  { page: '/', visits: 1000 },
+  { page: '/pricing', visits: 400 },
+  { page: '/signup', visits: 100 },
+];
+const countries = [
+  { country: 'France', revenue: 120 },
+  { country: 'Japan', revenue: 80 },
+  { country: 'France', revenue: 999 },
+];
+
+const visits = Array.from({ length: 90 }, (_, index) => ({
+  day: new Date(Date.UTC(2026, 9, 1) + index * day).toISOString().slice(0, 10),
+  visits: 1000 + ((index * 37) % 400),
+}));
+const plans = [
+  { plan: 'Enterprise annual with premium support', revenue: 182_000 },
+  { plan: 'Business monthly self-serve', revenue: 96_500 },
+  { plan: 'Starter monthly self-serve', revenue: 41_200 },
+  { plan: 'Education and nonprofit discount', revenue: 12_800 },
+];
+
+function seconds(value: number) {
+  return `${value.toFixed(2)}s`;
+}
+
+/** Field names, and the legend and zoom kept by the app. */
+function ControlledChart() {
+  const [hidden, setHidden] = useState<string[]>(['errors']);
+  const [zoom, setZoom] = useState<ChartRange | null>({
+    start: new Date('2026-10-10'),
+    end: new Date('2026-10-20'),
+  });
+  return (
+    <>
+      <Chart
+        ariaLabel="Controlled visits"
+        rows={visits.map(row => ({ ...row, errors: row.visits / 50 }))}
+        x="day"
+        series={[
+          { id: 'visits', label: 'Visits', value: 'visits' },
+          { id: 'errors', label: 'Errors', value: 'errors' },
+        ]}
+        hiddenSeries={hidden}
+        onHiddenSeriesChange={setHidden}
+        zoom={zoom}
+        onZoomChange={setZoom}
+      />
+      <output aria-label="Controlled state">
+        {`${hidden.join(',') || 'none'} ${zoom ? zoom.start.toISOString().slice(0, 10) : 'all'}`}
+      </output>
+    </>
+  );
+}
+
+function Example() {
+  const link = useChartLink();
+  const [opened, setOpened] = useState('none');
+  const [arrived, setArrived] = useState(false);
+  return (
+    <>
+      <Chart
+        ariaLabel="Toolbar slot"
+        rows={days}
+        x="day"
+        toolbar={state => (
+          <output aria-label="Zoomed">{String(!!state.zoom)}</output>
+        )}
+        series={[{ id: 'load', label: 'Load', value: 'seconds' }]}
+      />
+      <ScatterChart
+        ariaLabel="Tooltip slot"
+        xLabel="Requests"
+        yLabel="Cost"
+        xUnit="requests"
+        yUnit="USD"
+        rows={[{ id: 'w1', label: 'Workspace 1', x: 1000, y: 20 }]}
+        id="id"
+        label="label"
+        x="x"
+        y="y"
+        tooltip={reading => (
+          <>
+            <ScatterTooltipContent reading={reading} />
+            <span>{(reading.y / reading.x) * 1000} USD per 1,000</span>
+          </>
+        )}
+      />
+      <PieChart
+        ariaLabel="Plans without a legend"
+        unit="accounts"
+        showLegend={false}
+        rows={[
+          { id: 'free', label: 'Free', value: 60 },
+          { id: 'pro', label: 'Pro', value: 30 },
+        ]}
+        id="id"
+        label="label"
+        value="value"
+        itemActions={item => [
+          {
+            id: 'filter',
+            label: 'Filter by plan',
+            onSelect: () => setOpened(`plan ${item.id}`),
+          },
+        ]}
+      />
+      <ScatterChart
+        ariaLabel="Workspaces by cost"
+        xLabel="Requests"
+        yLabel="Cost"
+        xUnit="requests"
+        yUnit="USD"
+        rows={[
+          { id: 'b', label: 'Workspace B', x: 300, y: 1_250_000 },
+          { id: 'a', label: 'Workspace A', x: 100, y: 400_000 },
+        ]}
+        id="id"
+        label="label"
+        x="x"
+        y="y"
+        yFormat={value => value.toLocaleString('en-US')}
+        itemActions={item => [
+          {
+            id: 'open',
+            label: 'Open workspace',
+            onSelect: () => setOpened(`workspace ${item.id}`),
+          },
+          { id: 'compare', label: 'Compare', onSelect() {} },
+        ]}
+      />
+      <Chart
+        ariaLabel="Load time"
+        link={link}
+        rows={days}
+        x={row => row.day}
+        valueFormat={seconds}
+        series={[
+          {
+            id: 'load',
+            label: 'Load time',
+            mark: 'area',
+            value: row => row.seconds,
+            previous: row => row.previous,
+            callouts: ['max', 'last'],
+          },
+          {
+            id: 'errors',
+            label: 'Errors',
+            mark: 'bar',
+            axis: 'end',
+            value: row => row.errors,
+            valueFormat: { kind: 'count' },
+          },
+        ]}
+      />
+      <Chart
+        ariaLabel="Errors"
+        link={link}
+        rows={days}
+        x={row => row.day}
+        series={[{ id: 'errors', label: 'Errors', value: row => row.errors }]}
+      />
+      <Chart
+        ariaLabel="Revenue by country"
+        rows={countries}
+        x={row => row.country}
+        itemActions={row => [
+          {
+            id: 'open',
+            label: `Open ${row.country}`,
+            onSelect: () => setOpened(row.country),
+          },
+        ]}
+        series={[
+          {
+            id: 'revenue',
+            label: 'Revenue',
+            mark: 'bar',
+            value: row => row.revenue,
+          },
+        ]}
+      />
+      {/* A host draws menus its own way, here by extending the package's menu. */}
+      <VisualizationProvider
+        renderMenu={request => (
+          <ActionMenu
+            {...request}
+            sections={[
+              ...request.sections,
+              [
+                {
+                  id: 'host',
+                  label: 'Added by the host',
+                  onSelect: () => setOpened('host'),
+                },
+              ],
+            ]}
+          />
+        )}
+      >
+        <Chart
+          ariaLabel="Countries with host menus"
+          rows={countries.slice(0, 2)}
+          x={row => row.country}
+          menu={row => [
+            [
+              {
+                id: 'filter',
+                label: `Filter by ${row.country}`,
+                primary: true,
+                onSelect: () => setOpened(`filter ${row.country}`),
+              },
+              {
+                id: 'pin',
+                kind: 'submenu',
+                label: 'Pin to',
+                sections: [
+                  [
+                    {
+                      id: 'home',
+                      label: 'Home',
+                      onSelect: () => setOpened(`pin ${row.country}`),
+                    },
+                  ],
+                ],
+              },
+            ],
+          ]}
+          tooltip={reading => (
+            <>
+              <ChartTooltipContent reading={reading} />
+              <span>
+                Share {reading.values[0]?.value === 120 ? '60%' : '40%'}
+              </span>
+            </>
+          )}
+          series={[
+            {
+              id: 'revenue',
+              label: 'Revenue',
+              mark: 'bar',
+              value: row => row.revenue,
+            },
+          ]}
+        />
+      </VisualizationProvider>
+      <Chart
+        ariaLabel="Daily visits"
+        rows={visits}
+        x={row => row.day}
+        valueFormat={{ kind: 'count' }}
+        series={[{ id: 'visits', label: 'Visits', value: row => row.visits }]}
+      />
+      <Chart
+        ariaLabel="Revenue by plan"
+        rows={plans}
+        x={row => row.plan}
+        valueFormat={{ kind: 'currency', currency: 'USD' }}
+        series={[
+          {
+            id: 'revenue',
+            label: 'Revenue',
+            mark: 'bar',
+            value: row => row.revenue,
+          },
+        ]}
+      />
+      <button
+        type="button"
+        style={{ minHeight: 24 }}
+        onClick={() => setArrived(true)}
+      >
+        Load visits
+      </button>
+      <Chart
+        ariaLabel="Arriving visits"
+        rows={arrived ? visits : []}
+        x={row => row.day}
+        series={[{ id: 'visits', label: 'Visits', value: row => row.visits }]}
+      />
+      <BarChart
+        ariaLabel="Legacy conversion"
+        unit="conversion"
+        valueFormat={{ kind: 'ratio' }}
+        showYAxis
+        items={[
+          { id: 'a', label: 'Search', value: 0.42 },
+          { id: 'b', label: 'Email', value: 0 },
+          { id: 'c', label: 'Ads', value: 0.18 },
+        ]}
+      />
+      <ControlledChart />
+      <RankedList
+        ariaLabel="Top pages"
+        rows={pages}
+        id={row => row.path}
+        label={row => row.path}
+        value={row => row.visitors}
+        previous={row => row.previous}
+        headings={{ label: 'Page', value: 'Visitors' }}
+        valueFormat={{ kind: 'count' }}
+        limit={2}
+        selected={row => opened === `filter ${row.path}`}
+        itemActions={row => [
+          {
+            id: 'filter',
+            label: 'Filter by page',
+            primary: true,
+            onSelect: () => setOpened(`filter ${row.path}`),
+          },
+          {
+            id: 'goal',
+            label: 'Set as funnel goal',
+            onSelect: () => setOpened(`goal ${row.path}`),
+          },
+        ]}
+      />
+      <Chart
+        ariaLabel="Loading visits"
+        loading
+        rows={[]}
+        x={(row: { day: string }) => row.day}
+        series={[
+          { id: 'visits', label: 'Visits', mark: 'bar', value: () => 0 },
+        ]}
+      />
+      <RankedList
+        ariaLabel="Empty referrers"
+        rows={[] as { host: string }[]}
+        id={row => row.host}
+        label={row => row.host}
+        value={() => 0}
+        empty={
+          <>
+            <p>No referrers yet</p>
+            <p>Visits from other sites show up here.</p>
+          </>
+        }
+      />
+      <RankedList
+        ariaLabel="Exits"
+        rows={[
+          { page: '/pricing', visits: 40 },
+          { page: null, visits: 20 },
+        ]}
+        id={row => row.page ?? 'left'}
+        label={row => row.page ?? 'Left the site'}
+        value={row => row.visits}
+        menu={row =>
+          row.page === null
+            ? [[]]
+            : [[{ id: 'open', label: 'Open page', href: '#exit-pricing' }]]
+        }
+      />
+      <RankedList
+        ariaLabel="Archived pages"
+        rows={[{ page: '/legacy', visits: 5 }]}
+        id="page"
+        label="page"
+        value="visits"
+        menu={row => [
+          [
+            {
+              id: 'restore',
+              label: 'Restore page',
+              disabled: true,
+              onSelect: () => setOpened(`restore ${row.page}`),
+            },
+          ],
+        ]}
+      />
+      <FunnelFlow
+        ariaLabel="Funnel steps"
+        rows={route}
+        id={step => step.page}
+        label={step => step.page}
+        value={step => step.visits}
+        unit={{ one: 'visit', other: 'visits' }}
+        still
+        itemActions={step => [
+          {
+            id: 'filter',
+            label: 'Filter by page',
+            onSelect: () => setOpened(`filter ${step.page}`),
+          },
+        ]}
+        exits={(step, index) => index === 0 && <p>Exits of {step.page}</p>}
+      />
+      <Chart
+        ariaLabel="Revenue versus last year"
+        rows={[
+          { country: 'France', revenue: 120, previous: 100 },
+          { country: 'Japan', revenue: 80, previous: 110 },
+        ]}
+        x={row => row.country}
+        series={[
+          {
+            id: 'revenue',
+            label: 'Revenue',
+            mark: 'bar',
+            value: row => row.revenue,
+            previous: row => row.previous,
+          },
+        ]}
+      />
+      <output aria-label="Opened">{opened}</output>
+      <UndrawnParts />
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<Example />);
+
+/** Parts from the Recharts era that Chart cannot draw: the series still draw, and
+ * the chart reports what it left out. */
+function UndrawnParts() {
+  const [warnings, setWarnings] = useState<string[]>([]);
+  return (
+    <VisualizationProvider
+      reportWarning={{
+        warn: (_kind, _name, message) =>
+          setWarnings(current => [...new Set([...current, message])]),
+        clear: () => {},
+      }}
+    >
+      <ComposedChart
+        ariaLabel="Legacy parts"
+        data={[
+          { month: 'Jan', orders: 12, returns: 2 },
+          { month: 'Feb', orders: 18, returns: 3 },
+        ]}
+      >
+        <ComposedChart.XAxis dataKey="month" />
+        <ComposedChart.YAxis domain={[0, 100]} />
+        <ComposedChart.Tooltip content={() => null} />
+        <ComposedChart.Bar dataKey="orders" name="Orders">
+          <ComposedChart.Cell fill="red" />
+        </ComposedChart.Bar>
+        <ComposedChart.Scatter dataKey="returns" />
+        <ComposedChart.ReferenceArea y1={10} y2={15} />
+        <ComposedChart.ReferenceLine y={15} label={{ value: 'Target' }} />
+        <ComposedChart.Brush />
+        <Returns />
+      </ComposedChart>
+      <ComposedChart
+        ariaLabel="Vertical layout"
+        layout="vertical"
+        data={[
+          { team: 'Sales', score: 4 },
+          { team: 'Support', score: -2 },
+        ]}
+      >
+        <ComposedChart.XAxis type="number" />
+        <ComposedChart.YAxis type="category" dataKey="team" />
+        <ComposedChart.Bar dataKey="score" />
+        <ComposedChart.ReferenceLine x={0} label="Neutral" />
+      </ComposedChart>
+      <div style={{ width: 200 }}>
+        <Chart
+          ariaLabel="Narrow target"
+          rows={[
+            { day: '2026-12-01', visits: 4 },
+            { day: '2026-12-02', visits: 6 },
+          ]}
+          x="day"
+          series={[{ id: 'visits', label: 'Visits', value: 'visits' }]}
+          references={[
+            { value: 5, label: 'Quarterly target agreed with the team' },
+          ]}
+        />
+      </div>
+      <Ranking
+        aria-label="Legacy ranking"
+        id="legacy-ranking"
+        items={[{ id: 'a', label: 'Alpha', value: 3 }]}
+        formatValue={value => <b>{value}</b>}
+      />
+      <output aria-label="Legacy warnings">{warnings.join('\n')}</output>
+    </VisualizationProvider>
+  );
+}
+
+/** An app's own component around a part: ComposedChart cannot read inside it. */
+function Returns() {
+  return <ComposedChart.Line dataKey="returns" />;
+}

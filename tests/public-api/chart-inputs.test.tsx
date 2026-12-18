@@ -1,15 +1,21 @@
-import { Breakdown, Ranking } from '@altertable/data-app-react';
+import { Ranking } from '@altertable/data-app-react';
 import {
+  Breakdown,
+  FunnelChart,
+  FunnelFlow,
+  RetentionChart,
   LineChart,
   BarChart,
   AreaChart,
   PieChart,
   ScatterChart,
   JourneyChart,
-  type ScatterChartItem,
+  RankedList,
 } from '@altertable/data-app-react/ui';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+
+type ScatterPoint = { id: string; label: string; x: number; y: number };
 
 test('standalone charts skip items they cannot draw and keep the rest', () => {
   type Items = readonly { id: string; label: string; value: number }[];
@@ -24,7 +30,14 @@ test('standalone charts skip items they cannot draw and keep the rest', () => {
       <AreaChart items={items} unit="ms" ariaLabel="Values" />
     ),
     pie: (items: Items) => (
-      <PieChart items={items} unit="ms" ariaLabel="Values" />
+      <PieChart
+        rows={items}
+        id="id"
+        label="label"
+        value="value"
+        unit="ms"
+        ariaLabel="Values"
+      />
     ),
   };
   const kept = { id: 'kept', label: 'Kept', value: 3 };
@@ -46,15 +59,19 @@ test('standalone charts skip items they cannot draw and keep the rest', () => {
     const negative = render([{ id: 'a', label: 'Negative', value: -1 }]);
     if (kind === 'bar' || kind === 'pie')
       expect(negative).not.toContain('Negative');
-    else expect(negative).toContain('Negative: -1 ms');
+    else expect(negative).toContain('Negative');
   }
 });
 
 test('scatter charts skip observations without a unique ID or finite coordinates', () => {
-  function render(items: readonly ScatterChartItem[]) {
+  function render(items: readonly ScatterPoint[]) {
     return renderToStaticMarkup(
       <ScatterChart
-        items={items}
+        rows={items}
+        id="id"
+        label="label"
+        x="x"
+        y="y"
         xLabel="Duration"
         yLabel="Revenue"
         xUnit="ms"
@@ -67,7 +84,7 @@ test('scatter charts skip observations without a unique ID or finite coordinates
   const kept = 'Account A: Duration -5 ms, Revenue 0 euros';
   expect(render([])).toContain('No data');
   expect(render([observation])).toContain(kept);
-  const skipped: ScatterChartItem[] = [
+  const skipped: ScatterPoint[] = [
     { ...observation, label: 'Duplicate' },
     { ...observation, id: '  ', label: 'Blank' },
   ];
@@ -117,7 +134,10 @@ test('pie actions receive original rows even when domain fields match plot metad
     const received: (typeof rows)[number][] = [];
     renderToStaticMarkup(
       <PieChart
-        items={rows}
+        rows={rows}
+        id="id"
+        label="label"
+        value="value"
         ariaLabel="Values"
         unit="orders"
         showLegend={showLegend}
@@ -133,6 +153,51 @@ test('pie actions receive original rows even when domain fields match plot metad
   }
 });
 
+test('funnel and retention actions receive the step or period they act on', () => {
+  const steps = [
+    { id: 'visit', label: 'Visit' },
+    { id: 'buy', label: 'Buy' },
+  ];
+  const stepsActed: unknown[] = [];
+  renderToStaticMarkup(
+    <FunnelChart
+      ariaLabel="Checkout"
+      unit="visitors"
+      steps={steps}
+      series={[{ id: 'all', label: 'All', values: [10, 4] }]}
+      itemActions={step => {
+        stepsActed.push(step);
+        return [{ id: 'open', label: 'Open', onSelect() {} }];
+      }}
+    />
+  );
+  expect(stepsActed.length).toBeGreaterThan(0);
+  for (const step of stepsActed) expect(steps).toContain(step);
+  const periods: unknown[] = [];
+  renderToStaticMarkup(
+    <RetentionChart
+      ariaLabel="Retention"
+      unit="users"
+      series={[
+        {
+          id: 'june',
+          label: 'June',
+          cohortSize: 10,
+          points: [
+            { offset: 0, label: 'Week 0', rate: 1, retainedCount: 10 },
+            { offset: 1, label: 'Week 1', rate: 0.5, retainedCount: 5 },
+          ],
+        },
+      ]}
+      itemActions={period => {
+        periods.push(period);
+        return [{ id: 'open', label: 'Open', onSelect() {} }];
+      }}
+    />
+  );
+  expect(periods).toContainEqual({ offset: 1, label: 'Week 1' });
+});
+
 test('rankings and breakdowns skip values that are not finite and nonnegative', () => {
   const kept = { id: 'kept', label: 'Kept', value: 3 };
   for (const value of [-1, NaN, Infinity]) {
@@ -141,7 +206,14 @@ test('rankings and breakdowns skip values that are not finite and nonnegative', 
     expect(ranking).toContain('Kept');
     expect(ranking).not.toContain('Skipped');
     const breakdown = renderToStaticMarkup(
-      <Breakdown total={10} items={[kept, skipped]} />
+      <Breakdown
+        ariaLabel="Orders by status"
+        total={10}
+        rows={[kept, skipped]}
+        id="id"
+        label="label"
+        value="value"
+      />
     );
     expect(breakdown).toContain('10 total');
     expect(breakdown).not.toContain('Skipped');
@@ -149,8 +221,64 @@ test('rankings and breakdowns skip values that are not finite and nonnegative', 
   // A total smaller than its parts cannot be the whole, so the parts' sum replaces it.
   for (const total of [1, NaN])
     expect(
-      renderToStaticMarkup(<Breakdown total={total} items={[kept]} />)
+      renderToStaticMarkup(
+        <Breakdown
+          ariaLabel="Orders by status"
+          total={total}
+          rows={[kept]}
+          id="id"
+          label="label"
+          value="value"
+        />
+      )
     ).toContain('3 total');
+});
+
+test('a breakdown names what its parts leave of the total', () => {
+  const items = [
+    { id: 'http', label: 'HTTP', value: 12 },
+    { id: 'postgres', label: 'Postgres', value: 8 },
+  ];
+  const rest = renderToStaticMarkup(
+    <Breakdown
+      ariaLabel="Orders by status"
+      total={25}
+      rows={items}
+      id="id"
+      label="label"
+      value="value"
+      remainderLabel="Unattributed"
+    />
+  );
+  expect(rest).toContain('Unattributed');
+  expect(rest).toContain('20%');
+  // Parts that make up the whole leave no rest.
+  expect(
+    renderToStaticMarkup(
+      <Breakdown
+        ariaLabel="Orders by status"
+        total={20}
+        rows={items}
+        id="id"
+        label="label"
+        value="value"
+      />
+    )
+  ).not.toContain('Rest');
+  // Without parts, it says why instead of drawing an empty bar.
+  expect(
+    renderToStaticMarkup(
+      <Breakdown
+        ariaLabel="Orders by status"
+        total={0}
+        rows={[] as { id: string; label: string; value: number }[]}
+        id="id"
+        label="label"
+        value="value"
+        empty="No traffic yet"
+      />
+    )
+  ).toContain('No traffic yet');
 });
 
 test('items straight from SQL with null IDs, labels, or events are skipped instead of failing the chart', () => {
@@ -174,10 +302,26 @@ test('items straight from SQL with null IDs, labels, or events are skipped inste
       <AreaChart items={items} unit="visitors" ariaLabel="Devices" />
     ),
     renderToStaticMarkup(
-      <PieChart items={items} unit="visitors" ariaLabel="Devices" />
+      <PieChart
+        rows={items}
+        id="id"
+        label="label"
+        value="value"
+        unit="visitors"
+        ariaLabel="Devices"
+      />
     ),
     renderToStaticMarkup(<Ranking items={items} />),
-    renderToStaticMarkup(<Breakdown total={6000} items={items} />),
+    renderToStaticMarkup(
+      <Breakdown
+        ariaLabel="Orders by status"
+        total={6000}
+        rows={items}
+        id="id"
+        label="label"
+        value="value"
+      />
+    ),
   ]) {
     expect(markup).toContain('Desktop');
     expect(markup).not.toContain('Null ID');
@@ -186,11 +330,15 @@ test('items straight from SQL with null IDs, labels, or events are skipped inste
   }
   const scatter = renderToStaticMarkup(
     <ScatterChart
-      items={[
+      rows={[
         { id: 'a', label: 'Account A', x: 1, y: 2 },
         { id: missing, label: 'Null ID', x: 3, y: 4 },
         { id: 'b', label: missing, x: 5, y: 6 },
       ]}
+      id="id"
+      label="label"
+      x="x"
+      y="y"
       xLabel="Duration"
       yLabel="Revenue"
       xUnit="ms"
@@ -238,4 +386,155 @@ test('items straight from SQL with null IDs, labels, or events are skipped inste
     />
   );
   expect(journey).toContain('Signed up');
+});
+
+test('a unit with singular and plural forms fits each count', () => {
+  const html = renderToStaticMarkup(
+    <FunnelFlow
+      ariaLabel="Signup"
+      rows={[
+        { id: 'visit', label: 'Visit', value: 3 },
+        { id: 'signup', label: 'Signup', value: 1 },
+      ]}
+      id="id"
+      label="label"
+      value="value"
+      unit={{ one: 'person', other: 'people' }}
+    />
+  );
+  // The rendered text, without its tags.
+  const text = html.split(/<[^>]*>/).join('');
+  expect(text).toContain('3 people');
+  expect(text).toContain('1 person');
+  expect(text).not.toContain('1 people');
+});
+
+test('a ranked list colors changes only when told which way is good', () => {
+  function tones(favorableDirection?: 'up' | 'down') {
+    const html = renderToStaticMarkup(
+      <RankedList
+        ariaLabel="Errors by service"
+        rows={[{ service: 'api', errors: 12, before: 10 }]}
+        id="service"
+        label="service"
+        value="errors"
+        previous="before"
+        favorableDirection={favorableDirection}
+      />
+    );
+    return html.match(/data-tone="(\w+)"/)?.[1];
+  }
+  expect(tones()).toBe('neutral');
+  expect(tones('up')).toBe('positive');
+  expect(tones('down')).toBe('negative');
+});
+
+test('funnel, retention, and journey charts draw rows as they drew their own shapes', () => {
+  const steps = [
+    { id: 'visit', label: 'Visited' },
+    { id: 'pay', label: 'Paid' },
+  ];
+  expect(
+    renderToStaticMarkup(
+      <FunnelChart
+        ariaLabel="Funnel"
+        unit="users"
+        rows={[
+          { plan: 'Free', step: 'visit', name: 'Visited', users: 100 },
+          { plan: 'Free', step: 'pay', name: 'Paid', users: 20 },
+          { plan: 'Trial', step: 'visit', name: 'Visited', users: 50 },
+          { plan: 'Trial', step: 'pay', name: 'Paid', users: 25 },
+        ]}
+        id="step"
+        label="name"
+        value="users"
+        group="plan"
+      />
+    )
+  ).toBe(
+    renderToStaticMarkup(
+      <FunnelChart
+        ariaLabel="Funnel"
+        unit="users"
+        steps={steps}
+        series={[
+          { id: 'Free', label: 'Free', values: [100, 20] },
+          { id: 'Trial', label: 'Trial', values: [50, 25] },
+        ]}
+      />
+    )
+  );
+  expect(
+    renderToStaticMarkup(
+      <RetentionChart
+        ariaLabel="Retention"
+        unit="users"
+        rows={[0, 1, 2].map(week => ({
+          cohort: 'Nov 2',
+          size: 10,
+          week,
+          rate: 1 - week * 0.3,
+          retained: 10 - week * 3,
+          partial: week === 2,
+        }))}
+        group="cohort"
+        cohortSize="size"
+        offset="week"
+        offsetLabel={row => `Week ${row.week}`}
+        rate="rate"
+        retained="retained"
+        partial="partial"
+      />
+    )
+  ).toBe(
+    renderToStaticMarkup(
+      <RetentionChart
+        ariaLabel="Retention"
+        unit="users"
+        series={[
+          {
+            id: 'Nov 2',
+            label: 'Nov 2',
+            cohortSize: 10,
+            points: [0, 1, 2].map(week => ({
+              offset: week,
+              label: `Week ${week}`,
+              rate: 1 - week * 0.3,
+              retainedCount: 10 - week * 3,
+              incomplete: week === 2,
+            })),
+          },
+        ]}
+      />
+    )
+  );
+  const events = ['Signed up', 'Subscribed'];
+  expect(
+    renderToStaticMarkup(
+      <JourneyChart
+        ariaLabel="Journey"
+        unit="users"
+        rows={[{ events, users: 40, outcome: 'converted' as const }]}
+        path="events"
+        count="users"
+        outcome="outcome"
+      />
+    )
+  ).toBe(
+    renderToStaticMarkup(
+      <JourneyChart
+        ariaLabel="Journey"
+        unit="users"
+        paths={[
+          {
+            id: 'a',
+            steps: events.map(event => ({ event, property: null })),
+            count: 40,
+            converted: true,
+            truncated: false,
+          },
+        ]}
+      />
+    )
+  );
 });

@@ -4,7 +4,7 @@ import {
   DataSection,
   VisualizationWidget,
 } from '@altertable/data-app-react';
-import { BarChart } from '@altertable/data-app-react/ui';
+import { Chart } from '@altertable/data-app-react/ui';
 
 import { dataContext } from '#app/data-context.ts';
 import { operations } from '#app/operations.ts';
@@ -27,28 +27,35 @@ const sampleCounts = sampleCountsView.dataset({
   },
   evidence: { id: 'counts-by-group', glossaryIds: ['sampleCount'] },
 });
-const countsContent = sampleCountsView.content(result => (
-  <VisualizationWidget
-    dataset={sampleCounts}
-    source={result}
-    title="Samples by group"
-  >
-    {rows => (
-      <BarChart
-        ariaLabel="Sample counts by group"
-        unit="samples"
-        valueFormat={{ kind: 'count' }}
-        showYAxis
-        scrollToEnd={false}
-        items={rows.map(row => ({
-          id: row.groupName,
-          label: row.groupName,
-          value: row.sampleCount,
-        }))}
-      />
-    )}
-  </VisualizationWidget>
-));
+const countsContent = sampleCountsView.content(
+  result => (
+    <VisualizationWidget
+      dataset={sampleCounts}
+      source={result}
+      title="Samples by group"
+    >
+      {rows => (
+        <Chart
+          ariaLabel="Sample counts by group"
+          rows={rows}
+          x="groupName"
+          valueFormat={{ kind: 'count' }}
+          series={[
+            {
+              id: 'samples',
+              label: 'Samples',
+              unit: 'samples',
+              mark: 'bar',
+              value: 'sampleCount',
+            },
+          ]}
+        />
+      )}
+    </VisualizationWidget>
+  ),
+  // A stable ID lets a host show this widget alone, with ?_widget=samples-by-group.
+  { id: 'samples-by-group' }
+);
 
 export function App() {
   return (

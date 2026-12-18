@@ -1,8 +1,8 @@
+import { Skeleton } from '@altertable/data-app-visualization';
+import { classNames } from '@altertable/data-app-visualization/internal';
 import { type ComponentProps } from 'react';
 
-import { classNames } from './classNames.ts';
 import { type SkeletonContent } from './presentation.ts';
-import { Skeleton } from './Skeleton.tsx';
 
 export type ContentSkeletonProps = SkeletonContent &
   Omit<ComponentProps<'div'>, 'children'>;

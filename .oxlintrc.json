@@ -62,6 +62,7 @@
     ],
     "react-hooks/exhaustive-deps": "error",
     "react/error-boundaries": "error",
+    "react/jsx-no-comment-textnodes": "error",
     "react/globals": "error",
     "react/immutability": "error",
     "react/incompatible-library": "error",
@@ -164,6 +165,31 @@
       }
     },
     {
+      "files": ["packages/data-app-visualization/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/packages/**"],
+                "message": "Use relative imports within a package and package exports across packages."
+              },
+              {
+                "group": [
+                  "@altertable/data-app",
+                  "@altertable/data-app/*",
+                  "!@altertable/data-app/format",
+                  "@altertable/data-app-*"
+                ],
+                "message": "The visualization package stands alone: it takes only formatting from @altertable/data-app/format, so hosts outside data apps can use it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/*/src/**", "packages/data-app-examples/templates/**"],
       "rules": {
         "react-hooks/rules-of-hooks": "error",
@@ -186,7 +212,7 @@
     },
     {
       "files": [
-        "packages/{data-app,data-app-react,data-app-embed,data-app-worker,data-app-runtime}/src/**",
+        "packages/{data-app,data-app-react,data-app-visualization,data-app-embed,data-app-worker,data-app-runtime}/src/**",
         "packages/data-app-bun/src/preview/*.tsx"
       ],
       "rules": {
@@ -227,13 +253,6 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "files": ["tests/vendor/d3-time/**"],
-      "rules": {
-        "no-restricted-imports": "off",
-        "unicorn/prefer-node-protocol": "off"
       }
     },
     {

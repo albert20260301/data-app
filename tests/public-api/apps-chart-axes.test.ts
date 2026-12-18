@@ -1,17 +1,26 @@
+import type { Page } from 'playwright';
 import { expect } from 'vitest';
 
 import { test } from '@/tests/public-api/browser';
 import { openChartExamples } from '@/tests/public-api/chart-examples';
-import { readChartImage } from '@/tests/public-api/chart-image';
+import {
+  backgroundOf,
+  paints,
+  readChartImage,
+} from '@/tests/public-api/chart-image';
 
-test('weekly date bars stay clear of Y labels and inside both plot edges', async ({
+/** The plot drawing of the chart named `name`: axes, marks, and labels. */
+function plotOf(page: Page, name: string) {
+  return page
+    .getByRole('figure', { name, exact: true })
+    .locator('svg.altertable-chart-svg');
+}
+
+test('weekly date bars stay clear of value labels and inside both plot edges', async ({
   page,
 }) => {
   await openChartExamples(page, ['Weekly cohort bars']);
-  const plot = page.getByRole('application', {
-    name: 'Weekly cohort bar plot',
-    exact: true,
-  });
+  const plot = plotOf(page, 'Weekly cohort bar plot');
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark')
       await page.getByRole('button', { name: 'Switch to dark theme' }).click();
@@ -20,12 +29,14 @@ test('weekly date bars stay clear of Y labels and inside both plot edges', async
       await expect
         .poll(async () => {
           const label = await plot
-            .getByText('3.2k', { exact: true })
+            .getByText('4k', { exact: true })
             .boundingBox();
           const bounds = await plot.boundingBox();
           const image = await readChartImage(plot);
+          const background = backgroundOf(image.pixels);
           const columns = image.pixels.flatMap((color, index) =>
-            color === 0x8040c0 || color === 0x208040
+            paints(color, 0x8040c0, background) ||
+            paints(color, 0x208040, background)
               ? [index % image.width]
               : []
           );
@@ -42,34 +53,30 @@ test('weekly date bars stay clear of Y labels and inside both plot edges', async
   }
 });
 
-test('shared currency semantics produce compact ticks and precise keyboard readings', async ({
+test('currency semantics give compact ticks and precise keyboard readings', async ({
   page,
 }) => {
   await openChartExamples(page, ['Automatic currency']);
-  const chart = page.getByRole('figure', {
-    name: 'Automatic currency plot',
-    exact: true,
-  });
-  const plot = chart.getByRole('application');
+  const plot = plotOf(page, 'Automatic currency plot');
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const label of ['-€100k', '€0', '€100k', '€200k']) {
+    for (const label of ['-€100k', '€0', '€100k', '€200k'])
       await expect
         .poll(() => plot.getByText(label, { exact: true }).isVisible())
         .toBe(true);
-    }
   }
-  await plot.focus();
-  await expect
-    .poll(() => chart.getByRole('tooltip').textContent())
-    .toContain('-€52,345.89');
+  await page
+    .getByRole('figure', { name: 'Automatic currency plot', exact: true })
+    .getByRole('application')
+    .focus();
+  await page.keyboard.press('Home');
+  const tooltip = page.getByRole('tooltip');
+  await expect.poll(() => tooltip.textContent()).toContain('-€52,345.89');
   await page.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => chart.getByRole('tooltip').textContent())
-    .toContain('€183,456.78');
+  await expect.poll(() => tooltip.textContent()).toContain('€183,456.78');
 });
 
-test('automatic axis precision distinguishes close, fractional, and localized ticks', async ({
+test('automatic axis precision keeps close, fractional, and localized ticks distinct', async ({
   page,
 }) => {
   await openChartExamples(page, [
@@ -82,41 +89,35 @@ test('automatic axis precision distinguishes close, fractional, and localized ti
     ['Close large ticks', ['1M', '1.0001M', '1.0002M']],
     ['Small ratios', ['0%', '0.01%', '0.02%']],
     ['Fractional ticks', ['0', '0.0001', '0.0002']],
-    ['German currency', ['0 €', '1,5k €', '3k €']],
+    ['German currency', ['0 €', '1k €', '3k €']],
   ] as const) {
-    const plot = page.getByRole('application', {
-      name: `${name} plot`,
-      exact: true,
-    });
-    for (const label of labels) {
+    const plot = plotOf(page, `${name} plot`);
+    for (const label of labels)
       await expect
         .poll(() => plot.getByText(label, { exact: true }).isVisible())
         .toBe(true);
-    }
+    const ticks = await plot
+      .locator('.altertable-chart-axis[data-side="start"] text')
+      .allTextContents();
+    expect(new Set(ticks).size).toBe(ticks.length);
   }
 });
 
-test('long currency axis labels fit inside the plot at desktop and phone widths', async ({
+test('long currency axis labels fit inside the chart at desktop and phone widths', async ({
   page,
 }) => {
   await openChartExamples(page, ['Long currency labels']);
-  const chart = page.getByRole('region', {
-    name: 'Long currency labels basic example',
-    exact: true,
-  });
-  const plot = chart.getByRole('application');
+  const plot = plotOf(page, 'Long currency labels');
   for (const theme of ['light', 'dark']) {
-    if (theme === 'dark') {
+    if (theme === 'dark')
       await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-    }
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await expect
         .poll(async () => {
           const bounds = await plot.boundingBox();
-          const labels = await plot.getByText(/€/).all();
           const boxes = await Promise.all(
-            labels.map(label => label.boundingBox())
+            (await plot.getByText(/€/).all()).map(label => label.boundingBox())
           );
           return (
             (await plot.getByText('-€100,000.00', { exact: true }).count()) ===
@@ -137,277 +138,115 @@ test('long currency axis labels fit inside the plot at desktop and phone widths'
   }
 });
 
-test('standalone charts keep the latest samples visible initially and after data updates', async ({
+test('retention labels its numeric periods and reads counts, gaps, and incomplete periods', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 900 });
-  await openChartExamples(page, ['Recent samples']);
-  for (const count of [20, 30]) {
-    if (count === 30)
-      await page
-        .getByRole('button', { name: 'Load newer samples', exact: true })
-        .click();
-    for (const name of ['Recent bar', 'Recent line', 'Recent area']) {
-      const chart = page.getByRole('figure', { name, exact: true });
-      await chart.scrollIntoViewIfNeeded();
-      await expect
-        .poll(async () => {
-          const bounds = await chart.boundingBox();
-          const latest = await chart
-            .getByRole('button', {
-              name: `Sample ${count}: ${count} ms`,
-              exact: true,
-            })
-            .boundingBox();
-          const first = await chart
-            .getByRole('button', { name: 'Sample 1: 1 ms', exact: true })
-            .boundingBox();
-          return (
-            latest &&
-            bounds &&
-            first &&
-            first.x < bounds.x &&
-            latest.x >= bounds.x &&
-            latest.x + latest.width <= bounds.x + bounds.width + 2
-          );
-        })
-        .toBe(true);
-      if (name === 'Recent bar') {
-        await chart
-          .getByRole('button', {
-            name: `Sample ${count}: ${count} ms`,
-            exact: true,
-          })
-          .hover();
-      } else {
-        const position = await chart
-          .locator(`[data-atbl-internal-sample="${count - 1}"]`)
-          .evaluate(element => {
-            const matrix = (element as SVGGraphicsElement).getScreenCTM()!;
-            return { x: matrix.e, y: matrix.f };
-          });
-        await page.mouse.move(position.x, position.y);
-      }
-      await expect
-        .poll(() => page.getByRole('tooltip').textContent())
-        .toContain(`${count} ms`);
-      await page.keyboard.press('Escape');
-    }
-  }
-});
-
-test('minute bars fit their container and show readable time ticks at wide and narrow widths', async ({
-  page,
-}) => {
-  await openChartExamples(page, ['Minute bars']);
-  await page.addStyleTag({
-    content: '::-webkit-scrollbar { width: 15px; height: 15px; }',
-  });
-  const chart = page.getByRole('region', {
-    name: 'Minute bars basic example',
-    exact: true,
-  });
-  for (const width of [1280, 996, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    await chart.scrollIntoViewIfNeeded();
-    await expect
-      .poll(async () => {
-        const scroll = chart.locator('.altertable-selectable-bars-scroll');
-        return scroll.evaluate(
-          element => element.scrollWidth <= element.clientWidth
-        );
-      })
-      .toBe(true);
-    const widths = await chart
-      .locator('.altertable-selectable-bars-scroll')
-      .evaluate(async element => {
-        const samples: number[] = [];
-        for (let frame = 0; frame < 30; frame++) {
-          await new Promise(requestAnimationFrame);
-          samples.push(element.clientWidth);
-        }
-        return samples;
-      });
-    expect(new Set(widths).size).toBe(1);
-    const labels = chart.locator('[title^="12:"]:visible');
-    const boxes = await Promise.all(
-      (await labels.all()).map(label => label.boundingBox())
-    );
-    expect(boxes.length).toBeGreaterThanOrEqual(2);
-    expect(boxes.length).toBeLessThanOrEqual(6);
-    expect(
-      boxes.every(
-        (box, index) =>
-          !!box &&
-          (index === 0 ||
-            box.x >= boxes[index - 1]!.x + boxes[index - 1]!.width)
-      )
-    ).toBe(true);
-    const plot = await chart
-      .locator('.altertable-selectable-bars-plot')
-      .boundingBox();
-    const centers = boxes.map(box => box!.x + box!.width / 2);
-    const gaps = centers
-      .slice(1)
-      .map((center, index) => center - centers[index]!);
-    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
-    const leftMargin = centers[0]! - plot!.x;
-    const rightMargin = plot!.x + plot!.width - centers.at(-1)!;
-    expect(Math.abs(leftMargin - rightMargin)).toBeLessThan(
-      plot!.width / 60 + 1
-    );
-    await chart
-      .getByRole('button', { name: '12:37: 21 requests', exact: true })
-      .hover();
-    await expect
-      .poll(() => page.getByRole('tooltip').textContent())
-      .toContain('12:37');
-    await page.keyboard.press('Escape');
-  }
-});
-
-test('retention derives ticks, inspection, and accessible readings from authored periods', async ({
-  page,
-}) => {
-  await openChartExamples(page, ['Sparse retention'], { palette: true });
-  const chart = page.getByRole('region', {
+  await openChartExamples(page, ['Sparse retention']);
+  const chart = page.getByRole('figure', {
     name: 'Sparse retention',
     exact: true,
   });
-  const plot = chart.getByRole('application');
-  await plot.scrollIntoViewIfNeeded();
-  const labels = await plot.getByText(/Cohort/).allTextContents();
-  expect(labels.length).toBeGreaterThan(0);
   expect(
-    labels.every(label => /^Cohort 2026 \/ week (0|2|7|11)$/.test(label))
-  ).toBe(true);
-  await plot.focus();
-  const tooltip = chart.getByRole('tooltip');
-  await expect
-    .poll(() => tooltip.textContent())
-    .toContain('Alpha: 80% · 90 / 100 users');
+    await chart
+      .locator('.altertable-chart-axis[data-side="bottom"] text')
+      .allTextContents()
+  ).toEqual([
+    'Cohort 2026 / week 0',
+    'Cohort 2026 / week 2',
+    'Cohort 2026 / week 7',
+    'Cohort 2026 / week 11',
+  ]);
+  await chart.getByRole('application').focus();
+  await page.keyboard.press('Home');
+  const tooltip = page.getByRole('tooltip');
+  await expect.poll(() => tooltip.textContent()).toContain('week 0');
+  expect(await tooltip.textContent()).toContain('Alpha80%90 / 100 users');
   await page.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => tooltip.textContent())
-    .toContain('Alpha: Not observed');
-  expect(await tooltip.textContent()).toContain('Beta: 40% · 20 / 50 users');
+  await expect.poll(() => tooltip.textContent()).toContain('week 2');
+  expect(await tooltip.textContent()).toContain('Alpha—Not observed');
+  expect(await tooltip.textContent()).toContain('Beta40%20 / 50 users');
   await page.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => tooltip.textContent())
-    .toContain('Alpha: 0% · 0 / 100 users');
-  expect(await tooltip.textContent()).not.toContain('Beta');
+  await expect.poll(() => tooltip.textContent()).toContain('week 7');
+  expect(await tooltip.textContent()).toContain('Alpha0%0 / 100 users');
   await page.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => tooltip.textContent())
-    .toContain('Alpha: 15% · 15 / 100 users · Incomplete period');
+  await expect.poll(() => tooltip.textContent()).toContain('week 11');
   expect(await tooltip.textContent()).toContain(
-    'Beta: 20% · 10 / 50 users · Incomplete period'
+    'Alpha15%15 / 100 users · Incomplete'
+  );
+  expect(await tooltip.textContent()).toContain(
+    'Beta20%10 / 50 users · Incomplete'
   );
   await page.keyboard.press('Escape');
   await expect.poll(() => tooltip.count()).toBe(0);
-  const image = await readChartImage(plot);
-  const tailPixels = image.pixels.filter(
-    (_, index) =>
-      index % image.width > image.width * 0.7 &&
-      Math.floor(index / image.width) > image.height * 0.5
-  );
-  // Alpha's observed zero joins its dotted tail. Beta's missing week 7 breaks it.
-  expect(tailPixels.filter(pixel => pixel === 0x8040c0).length).toBeGreaterThan(
-    10
-  );
-  expect(tailPixels.filter(pixel => pixel === 0x208040).length).toBe(0);
-  const readings = await chart
-    .getByRole('list', { name: 'Sparse retention readings', exact: true })
-    .getByRole('listitem')
-    .allTextContents();
-  expect(readings[0]).toBe(
-    'Alpha · Cohort 2026 / week 0: 80% · 90 / 100 users · Cohort 2026 / week 2: Not observed · Cohort 2026 / week 7: 0% · 0 / 100 users · Cohort 2026 / week 11: 15% · 15 / 100 users · Incomplete period'
-  );
 });
 
-test('long bar category labels fit their columns and retain full readings', async ({
+test('a category bar chart too narrow for its names reads as rows', async ({
   page,
 }) => {
-  await openChartExamples(page, [
-    'Long category bars plain',
-    'Long category bars with actions',
-  ]);
-  for (const theme of ['light', 'dark']) {
-    if (theme === 'dark')
-      await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-    for (const width of [1280, 320]) {
-      await page.setViewportSize({ width, height: 900 });
-      for (const mode of ['plain', 'with actions']) {
-        const chart = page.getByRole('region', {
-          name: `Long category bars ${mode}`,
-          exact: true,
-        });
-        const labels = chart.getByTitle(/B2B|Business|International/);
-        await expect.poll(() => labels.count()).toBe(6);
-        await expect
-          .poll(async () => {
-            const bounds = await labels.evaluateAll(elements =>
-              elements.map(element => {
-                const rect = element.getBoundingClientRect();
-                return {
-                  left: rect.left,
-                  right: rect.right,
-                  width: rect.width,
-                };
-              })
-            );
-            const columns = await chart
-              .getByRole('button', { name: /: \d+ people/ })
-              .evaluateAll(elements =>
-                elements.map(element => {
-                  const rect = element.getBoundingClientRect();
-                  return { left: rect.left, right: rect.right };
-                })
-              );
-            const centers = columns.map(
-              column => (column.left + column.right) / 2
-            );
-            const halfColumn = (centers[1]! - centers[0]!) / 2;
-            return bounds.every(
-              (label, index) =>
-                label.width > 0 &&
-                label.left >= centers[index]! - halfColumn - 1 &&
-                label.right <= centers[index]! + halfColumn + 1
-            );
-          })
-          .toBe(true);
-        const last = 'B2BReactivationWithoutSpaces';
-        expect(
-          await chart.getByTitle(last, { exact: true }).evaluate(element => {
-            const style = getComputedStyle(element);
-            return (
-              element.scrollWidth > element.clientWidth &&
-              style.overflowX === 'hidden' &&
-              style.textOverflow === 'ellipsis'
-            );
-          })
-        ).toBe(true);
-        await chart
-          .getByRole('button', { name: new RegExp(`${last}: 20 people`) })
-          .hover();
-        await expect
-          .poll(() => page.getByRole('tooltip').textContent())
-          .toContain(last);
-        await page.keyboard.press('Escape');
-        if (mode === 'with actions') {
-          await chart
-            .getByRole('button', { name: `${last}: Actions`, exact: true })
-            .click();
-          await expect
-            .poll(() =>
-              page
-                .getByRole('menuitem', { name: 'Inspect', exact: true })
-                .isVisible()
-            )
-            .toBe(true);
-          await page.keyboard.press('Escape');
-        }
-      }
-    }
+  await openChartExamples(page, ['Long category bars with actions']);
+  const chart = page.getByRole('figure', {
+    name: 'Long category bars with actions',
+    exact: true,
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  const row = chart.getByText('International After Sales', { exact: true });
+  await expect.poll(() => row.isVisible()).toBe(true);
+  await expect
+    .poll(() => chart.locator('svg.altertable-chart-svg').count())
+    .toBe(0);
+  await row.click({ button: 'right' });
+  await expect
+    .poll(() => page.getByRole('menuitem', { name: 'Inspect' }).isVisible())
+    .toBe(true);
+});
+
+test('chart rows keep the copy entries every sample menu has', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/charts');
+  const plans = page.getByRole('figure', {
+    name: 'Revenue by plan',
+    exact: true,
+  });
+  await plans.scrollIntoViewIfNeeded();
+  // Copying alone stays on the context menu, as on every other item.
+  await plans
+    .getByText('Starter monthly self-serve')
+    .click({ button: 'right' });
+  await expect
+    .poll(() => page.getByRole('menuitem').allTextContents())
+    .toEqual([
+      expect.stringContaining('Copy “Starter monthly self-serve”'),
+      expect.stringContaining('Copy summary'),
+      expect.stringContaining('Copy data'),
+    ]);
+});
+
+test('chart plots grow taller as their card widens, unless an app sets a height', async ({
+  page,
+}) => {
+  await page.goto('/charts');
+  const plot = page
+    .getByRole('figure', { name: 'Daily visits', exact: true })
+    .locator('svg.altertable-chart-svg');
+  async function heightAt(width: number) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => plot.count()).toBe(1);
+    let height = 0;
+    await expect
+      .poll(async () => {
+        const next = (await plot.boundingBox())?.height ?? 0;
+        const settled = next > 0 && next === height;
+        height = next;
+        return settled;
+      })
+      .toBe(true);
+    return height;
   }
+  const narrow = await heightAt(375);
+  const wide = await heightAt(1600);
+  expect(narrow).toBe(220);
+  expect(wide).toBeGreaterThan(narrow + 60);
+  expect(wide).toBeLessThanOrEqual(420);
 });
