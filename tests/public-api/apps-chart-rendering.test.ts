@@ -1,3 +1,4 @@
+import type { Locator } from 'playwright';
 import { expect } from 'vitest';
 
 import { test } from '@/tests/public-api/browser';
@@ -473,3 +474,192 @@ test('a chart with no room yet draws nothing inside out', async ({ page }) => {
   );
   expect(negative).toEqual([]);
 });
+
+test('the first capture signal includes the current plot and offscreen still flow', async ({
+  page,
+}) => {
+  const font = Promise.withResolvers<void>();
+  await page.route('**/capture.woff2', async route => {
+    await font.promise;
+    await route.abort();
+  });
+  await page.addInitScript(() => {
+    const face = new FontFace('Capture', 'url(/capture.woff2)');
+    document.fonts.add(face);
+    void face.load().catch(() => undefined);
+    window.addEventListener('capture', () => {
+      const canvas = document.querySelector('canvas');
+      const plot = Array.from(
+        document.querySelectorAll<SVGPathElement>('svg path[d]')
+      ).find(
+        path => path instanceof SVGPathElement && path.getBBox().width > 100
+      )?.ownerSVGElement;
+      const pixels = canvas
+        ?.getContext('2d')
+        ?.getImageData(0, 0, canvas.width, canvas.height).data;
+      const snapshot = document.createElement('output');
+      snapshot.textContent = JSON.stringify({
+        width: plot?.getAttribute('width'),
+        canvas: canvas?.width,
+        ink: pixels?.filter((value, i) => i % 4 === 3 && value > 0).length,
+        fonts: document.fonts.status,
+      });
+      document.body.append(snapshot);
+    });
+  });
+  await page.goto('/charts?capture', { waitUntil: 'domcontentloaded' });
+  await page.locator('canvas').waitFor();
+  expect(await page.evaluate(() => document.fonts.status)).toBe('loading');
+  font.resolve();
+  const results = page.locator('output');
+  const first = JSON.parse(await results.first().innerText());
+  expect(first).toMatchObject({ width: '720', canvas: 720, fonts: 'loaded' });
+  expect(first.ink).toBeGreaterThan(0);
+  await page.evaluate(() =>
+    document.querySelectorAll('output').forEach(node => node.remove())
+  );
+  await page.getByRole('button', { name: 'Update visits' }).click();
+  const next = JSON.parse(await results.first().innerText());
+  expect(next).toMatchObject({ width: '900', canvas: 900, fonts: 'loaded' });
+  expect(next.ink / next.canvas).toBeGreaterThan(first.ink / first.canvas);
+});
+
+test('nested capture waits for a hidden plot to appear and resize', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const name of ['inner', 'outer']) {
+      window.addEventListener(name, () => {
+        const plot = document.querySelector('svg[width]');
+        const output = document.createElement('output');
+        output.textContent = name + ' ' + plot?.getAttribute('width');
+        document.body.append(output);
+      });
+    }
+  });
+  await page.goto('/charts?nested');
+  await page.locator('main').evaluate(node => node.removeAttribute('hidden'));
+  const signals = page.locator('output');
+  await signals.nth(1).waitFor();
+  expect(await signals.allTextContents()).toEqual(['inner 720', 'outer 720']);
+  await page.getByRole('button', { name: 'Widen container' }).click();
+  await signals.nth(3).waitFor();
+  expect((await signals.allTextContents()).slice(2)).toEqual([
+    'inner 900',
+    'outer 900',
+  ]);
+});
+
+test('static visualizations expose the full layout even without a readiness listener', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 1 });
+  await page.goto('/charts?static');
+  await page.locator('canvas').waitFor({ state: 'attached' });
+  await page.locator('main').evaluate(node => node.removeAttribute('hidden'));
+  for (const name of ['Channels', 'Ranking']) {
+    const list = page.getByRole('list', { name });
+    await expect.poll(() => list.getByRole('listitem').count()).toBe(12);
+    expect(
+      await list.evaluate(node => node.scrollHeight <= node.clientHeight)
+    ).toBe(true);
+  }
+  const container = page.getByRole('main');
+  const journey = page.getByRole('figure', { name: 'Paths' });
+  expect(await journey.innerText()).toContain('Renewal');
+  expect(
+    await journey.getByRole('button', { name: /More after|Show more/ }).count()
+  ).toBe(0);
+  expect(await journey.evaluate(node => node.clientHeight)).toBeGreaterThan(
+    900
+  );
+  const width = await container.evaluate(node => node.scrollWidth);
+  expect(width).toBeGreaterThan(960);
+  await expectStaticLayout(container);
+  expect(
+    await journey.evaluate(node =>
+      [...node.querySelectorAll('*')].some(
+        element => getComputedStyle(element).maskImage !== 'none'
+      )
+    )
+  ).toBe(false);
+  const canvas = page.locator('canvas');
+  await expect
+    .poll(() =>
+      canvas.evaluate(node => {
+        if (!(node instanceof HTMLCanvasElement)) return 0;
+        const context = node.getContext('2d');
+        return context?.getImageData(node.width / 2, node.height * 0.42, 1, 1)
+          .data[3];
+      })
+    )
+    .toBeGreaterThan(0);
+  expect(await canvas.evaluate(node => node.clientWidth)).toBeGreaterThan(960);
+});
+
+test('changing visualization mode preserves child state', async ({ page }) => {
+  await page.goto('/charts?provider');
+  const caption = page.getByRole('textbox', { name: 'Caption' });
+  await caption.fill('Monthly visits');
+  await page.getByRole('button', { name: 'Use static mode' }).click();
+  expect(await caption.inputValue()).toBe('Monthly visits');
+  expect(await page.getByRole('listitem').count()).toBe(3);
+});
+
+test('recording readiness in the parent only counts distinct renders', async ({
+  page,
+}) => {
+  await page.goto('/charts?provider');
+  const signals = page.getByLabel('Signals');
+  await expect.poll(() => signals.innerText()).toBe('1');
+  await page.getByRole('button', { name: 'Remove first page' }).click();
+  await expect.poll(() => signals.innerText()).toBe('2');
+  await page.getByRole('button', { name: 'Use static mode' }).click();
+  await expect.poll(() => signals.innerText()).toBe('3');
+  await page.getByRole('button', { name: 'Widen container' }).click();
+  await expect.poll(() => signals.innerText()).toBe('4');
+});
+
+test('static charts fit the final width whether mounted or resized', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 480 });
+  await page.goto('/charts?all');
+  await page.locator('body[data-ready="320"]').waitFor({ state: 'attached' });
+  const main = page.getByRole('main');
+  await expectStaticLayout(main);
+  await page.getByRole('button', { name: 'Widen' }).click();
+  await page.locator('body[data-ready="896"]').waitFor({ state: 'attached' });
+  await expectStaticLayout(main);
+  const empty = await main
+    .getByRole('region')
+    .evaluateAll(sections =>
+      sections
+        .filter(section => !section.clientHeight)
+        .map(section => section.getAttribute('aria-label'))
+    );
+  expect(empty).toEqual([]);
+  const resized = await main.screenshot();
+  await page.goto('/charts?wide');
+  await page.locator('body[data-ready="896"]').waitFor({ state: 'attached' });
+  expect(resized.equals(await main.screenshot())).toBe(true);
+});
+
+async function expectStaticLayout(container: Locator) {
+  const issues = await container.evaluate(node =>
+    [...node.querySelectorAll('*')]
+      .filter(element => {
+        const style = getComputedStyle(element);
+        return (
+          style.transitionDuration !== '0s' ||
+          style.animationName !== 'none' ||
+          (/auto|scroll/.test(style.overflowX) &&
+            element.scrollWidth > element.clientWidth) ||
+          (/auto|scroll/.test(style.overflowY) &&
+            element.scrollHeight > element.clientHeight)
+        );
+      })
+      .map(element => element.outerHTML.slice(0, 120))
+  );
+  expect(issues).toEqual([]);
+}

@@ -15,8 +15,6 @@ import {
 } from 'react';
 import { SubmenuTrigger } from 'react-aria-components';
 
-import type { WarningReporter } from './data-warnings.ts';
-import { WarningReporterContext } from './data-warnings.ts';
 import { AppIcon } from './icons.ts';
 import {
   Menu,
@@ -104,43 +102,9 @@ export type MenuRequest = {
 /** Draws a requested menu. Hosts pass their own to match the rest of their interface. */
 export type MenuRenderer = (request: MenuRequest) => ReactNode;
 
-type VisualizationSettings = {
-  renderMenu: MenuRenderer;
-};
-
-const VisualizationContext = createContext<VisualizationSettings>({
-  renderMenu: request => <ActionMenu {...request} />,
-});
-
-export type VisualizationProviderProps = {
-  /** Draws every menu that visualizations open. Defaults to `ActionMenu`. */
-  renderMenu?: MenuRenderer;
-  /** Receives data the visualizations could not draw and props that broke their contract. */
-  reportWarning?: WarningReporter;
-  children: ReactNode;
-};
-
-/** Sets how the visualizations inside draw menus and report warnings. Settings left
- * out come from the nearest provider above. */
-export function VisualizationProvider({
-  renderMenu,
-  reportWarning,
-  children,
-}: VisualizationProviderProps) {
-  const parent = use(VisualizationContext);
-  const parentReporter = use(WarningReporterContext);
-  const settings = useMemo(
-    () => ({ renderMenu: renderMenu ?? parent.renderMenu }),
-    [renderMenu, parent.renderMenu]
-  );
-  return (
-    <VisualizationContext value={settings}>
-      <WarningReporterContext value={reportWarning ?? parentReporter}>
-        {children}
-      </WarningReporterContext>
-    </VisualizationContext>
-  );
-}
+export const MenuRendererContext = createContext<MenuRenderer>(request => (
+  <ActionMenu {...request} />
+));
 
 /** The package's menu, for hosts that wrap or extend it. */
 export function ActionMenu({ label, sections, anchor, onClose }: MenuRequest) {
@@ -310,7 +274,7 @@ export function useMenu({
    * differently meanwhile, such as a chart hiding its tooltip. */
   trackVisible?: boolean;
 } = {}) {
-  const { renderMenu } = use(VisualizationContext);
+  const renderMenu = use(MenuRendererContext);
   const showRef = useRef<ShowMenu>(null);
   const [visible, setVisible] = useState(false);
   // Read during the blur that opening causes, before the state update renders.

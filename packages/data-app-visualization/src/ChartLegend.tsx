@@ -2,7 +2,6 @@ import {
   type ComponentRef,
   Children,
   useId,
-  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +10,8 @@ import {
 
 import { chartBarFill } from './chartColor.ts';
 import { classNames } from './classNames.ts';
+import { useChartMeasurement } from './frame-size.ts';
+import { useStaticMode } from './VisualizationProvider.tsx';
 
 export type ChartLegendProps = {
   children: ReactNode;
@@ -35,25 +36,8 @@ function ChartLegendRoot({
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const containerRef = useRef<ComponentRef<'div'>>(null);
-  const [columns, setColumns] = useState(2);
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    function measure() {
-      const list = containerRef.current?.querySelector(
-        '.altertable-chart-legend'
-      );
-      if (list) {
-        setColumns(
-          getComputedStyle(list).gridTemplateColumns.split(' ').length
-        );
-      }
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    measure();
-    return () => observer.disconnect();
-  }, [layout]);
+  const columns =
+    useChartMeasurement(containerRef, measureColumns, layout) ?? 2;
   const items = Children.toArray(children);
   const rowCapacity =
     layout === 'vertical' ? 6 : columns * (layout === 'single-row' ? 1 : 2);
@@ -68,7 +52,12 @@ function ChartLegendRoot({
       : cappedLimit >= columns
         ? Math.floor(cappedLimit / columns) * columns
         : cappedLimit;
-  const visibleCount = items.length > limit ? limit - 1 : limit;
+  const staticMode = useStaticMode();
+  const visibleCount = staticMode
+    ? items.length
+    : items.length > limit
+      ? limit - 1
+      : limit;
   const hiddenCount = Math.max(0, items.length - visibleCount);
   return (
     <div ref={containerRef} className="altertable-chart-legend-container">
@@ -78,7 +67,7 @@ function ChartLegendRoot({
         aria-label={ariaLabel}
         data-layout={layout}
         data-align={align}
-        data-expanded={expanded || undefined}
+        data-expanded={(!staticMode && expanded) || undefined}
         className={classNames('altertable-chart-legend', className)}
       >
         {expanded ? items : items.slice(0, visibleCount)}
@@ -235,3 +224,10 @@ export const ChartLegend = Object.assign(ChartLegendRoot, {
   Marker: ChartLegendMarker,
   Label: ChartLegendLabel,
 });
+
+function measureColumns(container: HTMLElement) {
+  const list = container.querySelector('.altertable-chart-legend');
+  return list
+    ? getComputedStyle(list).gridTemplateColumns.split(' ').length
+    : 0;
+}

@@ -22,6 +22,7 @@ import { useItemMenu } from './item-menu.tsx';
 import { nodeText } from './node-text.ts';
 import { Placeholder, type DataStateProps } from './Placeholder.tsx';
 import { fieldReader, type RowField } from './row-field.ts';
+import { useStaticMode } from './VisualizationProvider.tsx';
 
 export type RankedListHeadings = {
   /** What each row is, such as "Page". */
@@ -123,7 +124,7 @@ export function RankedList<Row>({
   const values = rows.map(value);
   const max = Math.max(0, ...values);
   const hasChange = previous !== undefined;
-  const visible = rows.slice(0, shown);
+  const visible = useStaticMode() ? rows : rows.slice(0, shown);
   const hidden = rows.length - visible.length;
   const step = limit ?? hidden;
   const placeholder = loading || rows.length === 0;

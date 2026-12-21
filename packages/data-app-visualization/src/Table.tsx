@@ -590,6 +590,7 @@ export function Table<Row>({
       activate({ row: -1, col: prepared.indexOf(column) });
       setColumnsShown([column.id], false);
       // The open menu made the page inert, so focus waits until it is gone.
+      // oxlint-disable-next-line no-restricted-globals -- Focus restoration after a menu closes does not draw the table.
       requestAnimationFrame(() =>
         tableRef.current
           ?.querySelector<HTMLElement>('[data-cell-target][tabindex="0"]')

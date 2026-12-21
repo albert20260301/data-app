@@ -3,6 +3,8 @@ import {
   ActionMenu,
   BarChart,
   Chart,
+  ChartLegend,
+  JourneyChart,
   ComposedChart,
   ChartTooltipContent,
   FunnelFlow,
@@ -17,6 +19,8 @@ import {
 } from '@altertable/data-app-react/ui';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+
+import { StaticCharts } from '@/tests/public-api/fixtures/static-charts';
 
 injectDataAppStyles();
 const day = 86_400_000;
@@ -443,7 +447,133 @@ function Example() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Example />);
+const examples = new Map([
+  ['?provider', ProviderExample],
+  ['?capture', CaptureExample],
+  ['?nested', NestedExample],
+  ['?static', StaticExample],
+  ['?all', StaticCharts],
+  ['?wide', StaticCharts],
+]);
+const Charts = examples.get(location.search) ?? Example;
+createRoot(document.getElementById('root')!).render(<Charts />);
+
+function ProviderExample() {
+  const [mode, setMode] = useState<'interactive' | 'static'>('interactive');
+  const [signals, setSignals] = useState(0);
+  const [rows, setRows] = useState(pages);
+  const [width, setWidth] = useState(720);
+  return (
+    <main style={{ width }}>
+      <button onClick={() => setMode('static')}>Use static mode</button>
+      <button onClick={() => setRows(pages.slice(1))}>Remove first page</button>
+      <button onClick={() => setWidth(900)}>Widen container</button>
+      <output aria-label="Signals">{signals}</output>
+      <VisualizationProvider
+        mode={mode}
+        onReady={() => setSignals(Math.min(signals + 1, 5))}
+      >
+        <input aria-label="Caption" defaultValue="Visits" />
+        <RankedList
+          ariaLabel="Pages"
+          rows={rows}
+          id="path"
+          label="path"
+          value="visitors"
+          limit={1}
+        />
+      </VisualizationProvider>
+    </main>
+  );
+}
+
+function CaptureExample() {
+  const [updated, setUpdated] = useState(false);
+  const rows = updated ? route.map(row => ({ ...row, visits: 1000 })) : route;
+  return (
+    <div style={{ width: updated ? 900 : 720 }}>
+      <button onClick={() => setUpdated(true)}>Update visits</button>
+      <VisualizationProvider
+        mode="static"
+        onReady={() => window.dispatchEvent(new Event('capture'))}
+      >
+        <Chart
+          ariaLabel="Visits"
+          rows={rows}
+          x="page"
+          series={[
+            { id: 'visits', label: 'Visits', value: 'visits', mark: 'line' },
+          ]}
+        />
+        <div style={{ marginTop: '110vh' }}>
+          <FunnelFlow
+            ariaLabel="Steps"
+            rows={rows}
+            id="page"
+            label="page"
+            value="visits"
+            unit={{ one: 'visit', other: 'visits' }}
+          />
+        </div>
+      </VisualizationProvider>
+    </div>
+  );
+}
+
+function NestedExample() {
+  const [width, setWidth] = useState(720);
+  return (
+    <main style={{ width }} hidden>
+      <button onClick={() => setWidth(900)}>Widen container</button>
+      <VisualizationProvider
+        mode="static"
+        onReady={() => window.dispatchEvent(new Event('outer'))}
+      >
+        <VisualizationProvider
+          onReady={() => window.dispatchEvent(new Event('inner'))}
+        >
+          <Chart
+            ariaLabel="Visits"
+            rows={route}
+            x="page"
+            series={[
+              { id: 'visits', label: 'Visits', value: 'visits', mark: 'line' },
+            ]}
+          />
+        </VisualizationProvider>
+      </VisualizationProvider>
+    </main>
+  );
+}
+
+function StaticExample() {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    name: 'Channel ' + index,
+    count: 100 - index * 5,
+    path: ['Visit', 'Channel ' + index, 'Signup', 'Trial', 'Order', 'Renewal'],
+  }));
+  const counts = { rows, id: 'name', label: 'name', value: 'count' } as const;
+  return (
+    <main style={{ padding: 32 }} hidden>
+      <VisualizationProvider mode="static">
+        <JourneyChart
+          ariaLabel="Paths"
+          rows={rows}
+          path="path"
+          count="count"
+          unit="users"
+        />
+        <ChartLegend layout="vertical" aria-label="Channels">
+          {rows.map(row => (
+            <ChartLegend.Item key={row.name}>{row.name}</ChartLegend.Item>
+          ))}
+        </ChartLegend>
+        <RankedList ariaLabel="Ranking" {...counts} limit={2} />
+        <FunnelFlow ariaLabel="Funnel" {...counts} rows={rows.slice(0, 6)} />
+      </VisualizationProvider>
+    </main>
+  );
+}
 
 /** Parts from the Recharts era that Chart cannot draw: the series still draw, and
  * the chart reports what it left out. */

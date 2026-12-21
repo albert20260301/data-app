@@ -23,6 +23,7 @@ import {
   useShownItems,
 } from './data-warnings.ts';
 import type { ItemActions } from './ExplorationActionControl.tsx';
+import { useChartMeasurement } from './frame-size.ts';
 import { GradientScroll } from './GradientScroll.tsx';
 import { AppIcon } from './icons.ts';
 import { useItemMenu } from './item-menu.tsx';
@@ -37,6 +38,7 @@ import { NARROW_WIDTH } from './narrow.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { fieldReader, type RowField } from './row-field.ts';
 import { useScrollGuard } from './scroll-guard.ts';
+import { useStaticMode } from './VisualizationProvider.tsx';
 
 export type { JourneyChartPath } from './journey-flow.ts';
 /** Rows of a paths query, one per path people followed. */
@@ -249,6 +251,7 @@ function JourneyFlow({
   menu,
   card,
 }: JourneyFlowProps) {
+  const staticMode = useStaticMode();
   const [expandedBranch, setExpandedBranch] = useState<string[]>([]);
   const [visibleEventsByDepth, setVisibleEventsByDepth] = useState<
     Record<number, number>
@@ -256,11 +259,13 @@ function JourneyFlow({
   // Hovering and focusing re-render often; the graph changes only with its inputs.
   const graph = useMemo(
     () =>
-      limitJourneyFlow(
-        buildJourneyFlow(paths, expandedBranch),
-        visibleEventsByDepth
-      ),
-    [paths, expandedBranch, visibleEventsByDepth]
+      staticMode
+        ? buildJourneyFlow(paths)
+        : limitJourneyFlow(
+            buildJourneyFlow(paths, expandedBranch),
+            visibleEventsByDepth
+          ),
+    [staticMode, paths, expandedBranch, visibleEventsByDepth]
   );
   const scrollRef = useRef<ComponentRef<'div'>>(null);
   const setScroll = useMergeRefs([scrollRef, useScrollGuard()]);
@@ -272,17 +277,8 @@ function JourneyFlow({
   function percent(count: number) {
     return formatPercent(startingCount > 0 ? count / startingCount : null);
   }
-  const [containerWidth, setContainerWidth] = useState(0);
+  const containerWidth = useChartMeasurement(scrollRef) ?? 0;
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    const container = scrollRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setContainerWidth(entry?.contentRect.width ?? 0)
-    );
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
   // Columns spread to fill the card, within a readable range, and scroll past it.
   const columnSpacing =
     depthCount > 1

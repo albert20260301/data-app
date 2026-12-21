@@ -34,6 +34,43 @@ Data apps get these charts from `@altertable/data-app-react/ui`, with
 warnings reported as app diagnostics. Other hosts can receive warnings with
 `WarningReporterContext`.
 
+## Static capture
+
+Load the stylesheet and render the visualizations with their final data in a
+container with a positive width. The default mode is `interactive`.
+
+Set `mode="static"` to expand journeys, legends and ranked lists, remove
+internal scrolling and edge fades, and disable motion. This also draws
+still funnel canvases below the viewport. The mode works independently
+of `onReady`.
+
+```tsx
+import { VisualizationProvider } from '@altertable/data-app-visualization';
+import type { ReactNode } from 'react';
+import type { Root } from 'react-dom/client';
+
+function renderForCapture(root: Root, children: ReactNode) {
+  return new Promise<void>(resolve => {
+    root.render(
+      <VisualizationProvider mode="static" onReady={resolve}>
+        {children}
+      </VisualizationProvider>
+    );
+  });
+}
+```
+
+Await `renderForCapture(root, children)` before taking the screenshot. The
+callback runs after document fonts settle, measured charts commit their
+current layout and still canvases draw. It runs again when the rendered
+content or measurements change. Replacing the callback alone leaves the
+current capture unchanged. Keep capture status outside the provider so
+updating it does not change the content being captured.
+If the content overflows the root container, widen the page by
+`container.scrollWidth - container.clientWidth` and await the function again
+on the same root. The host handles data loading, external assets, render
+errors and timeouts for containers that never become measurable.
+
 ## License
 
 [MIT](LICENSE). Vendored code is covered by [third-party notices](THIRD_PARTY_NOTICES).

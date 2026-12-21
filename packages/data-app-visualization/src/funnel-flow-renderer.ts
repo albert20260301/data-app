@@ -5,6 +5,8 @@ export type FunnelFlowRenderer = {
   update: (counts: readonly number[]) => void;
   /** Draws again, such as after the theme changes the colors. */
   redraw: () => void;
+  /** Whether the drawing matches the current canvas size. */
+  isDrawn: () => boolean;
   destroy: () => void;
 };
 
@@ -12,7 +14,7 @@ type FunnelFlowOptions = {
   canvas: ComponentRef<'canvas'>;
   /** The colors to draw with; call `redraw` when they change. */
   colors: () => { flow: string; drop: string };
-  still: boolean;
+  playback: 'animated' | 'still' | 'immediate';
 };
 
 /** Someone on their way through the funnel. */
@@ -45,8 +47,9 @@ const EASE_MS = 220;
 export function createFunnelFlowRenderer({
   canvas,
   colors,
-  still,
+  playback,
 }: FunnelFlowOptions): FunnelFlowRenderer {
+  const still = playback !== 'animated';
   const context = canvas.getContext('2d');
   let counts: readonly number[] = [];
   /** Height of the flow at each step, from 0 to 1, as it is drawn. */
@@ -154,23 +157,32 @@ export function createFunnelFlowRenderer({
   }
 
   function requestRender() {
-    if (frame === null && onScreen) frame = requestAnimationFrame(render);
+    if (playback === 'immediate') {
+      if (size.width && size.height) render(0);
+    } else if (frame === null && onScreen)
+      frame = requestAnimationFrame(render);
   }
 
-  const resizeObserver = new ResizeObserver(() => {
+  function resize() {
     const pixelRatio = Math.min(window.devicePixelRatio, 2);
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
     canvas.width = Math.round(size.width * pixelRatio);
     canvas.height = Math.round(size.height * pixelRatio);
     context?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     requestRender();
-  });
+  }
+
+  const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
-  const intersectionObserver = new IntersectionObserver(([entry]) => {
-    onScreen = entry?.isIntersecting ?? false;
-    requestRender();
-  });
-  intersectionObserver.observe(canvas);
+  // A full-page drawing includes canvases outside the viewport.
+  const intersectionObserver =
+    playback === 'immediate'
+      ? null
+      : new IntersectionObserver(([entry]) => {
+          onScreen = entry?.isIntersecting ?? false;
+          requestRender();
+        });
+  intersectionObserver?.observe(canvas);
 
   return {
     update(next) {
@@ -184,10 +196,20 @@ export function createFunnelFlowRenderer({
       requestRender();
     },
     redraw: requestRender,
+    isDrawn() {
+      return (
+        getComputedStyle(canvas).display === 'none' ||
+        (!!context &&
+          size.width > 0 &&
+          size.height > 0 &&
+          size.width === canvas.clientWidth &&
+          size.height === canvas.clientHeight)
+      );
+    },
     destroy() {
       if (frame !== null) cancelAnimationFrame(frame);
       resizeObserver.disconnect();
-      intersectionObserver.disconnect();
+      intersectionObserver?.disconnect();
     },
   };
 }
