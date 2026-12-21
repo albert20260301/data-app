@@ -1,4 +1,5 @@
 import { formatPercent } from '@altertable/data-app/format';
+import { useMergeRefs } from '@floating-ui/react';
 import {
   type ComponentRef,
   type ReactNode,
@@ -35,6 +36,7 @@ import { scrollBehavior } from './motion.ts';
 import { NARROW_WIDTH } from './narrow.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { fieldReader, type RowField } from './row-field.ts';
+import { useScrollGuard } from './scroll-guard.ts';
 
 export type { JourneyChartPath } from './journey-flow.ts';
 /** Rows of a paths query, one per path people followed. */
@@ -261,6 +263,7 @@ function JourneyFlow({
     [paths, expandedBranch, visibleEventsByDepth]
   );
   const scrollRef = useRef<ComponentRef<'div'>>(null);
+  const setScroll = useMergeRefs([scrollRef, useScrollGuard()]);
   const pendingDepth = useRef<number | null>(null);
   const depthCount = Math.max(0, ...graph.nodes.map(node => node.depth)) + 1;
   const startingCount = graph.nodes
@@ -423,18 +426,15 @@ function JourneyFlow({
       label: step.label,
       reading: `Step ${step.depth}: ${reading(step)}`,
     }),
-    table: () =>
-      [
-        ['Step', 'Event', unitFor(unit), 'Share'],
-        ...graph.nodes.map(node => [
-          String(node.depth + 1),
-          node.label,
-          String(node.count),
-          percent(node.count),
-        ]),
-      ]
-        .map(cells => cells.join('\t'))
-        .join('\n'),
+    table: () => [
+      ['Step', 'Event', unitFor(unit), 'Share'],
+      ...graph.nodes.map(node => [
+        String(node.depth + 1),
+        node.label,
+        String(node.count),
+        percent(node.count),
+      ]),
+    ],
   });
   function renderNode(node: JourneyNode, style: CSSProperties) {
     return (
@@ -520,7 +520,7 @@ function JourneyFlow({
   if (stacked)
     return (
       <GradientScroll
-        ref={scrollRef}
+        ref={setScroll}
         axis="vertical"
         className="altertable-journey-scroll"
       >
@@ -545,7 +545,7 @@ function JourneyFlow({
   // Edges fade only while the flow goes on past them.
   return (
     <GradientScroll
-      ref={scrollRef}
+      ref={setScroll}
       axis="horizontal"
       className="altertable-journey-scroll"
     >
