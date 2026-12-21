@@ -43,6 +43,10 @@ import { AgentSmallMultiples } from '@/dev/charts/charts-agent-small-multiples.t
 import { AgentTimeline } from '@/dev/charts/charts-agent-timeline.tsx';
 import { AgentWaterfall } from '@/dev/charts/charts-agent.tsx';
 import {
+  BeeswarmExample,
+  GroupedBeeswarmExample,
+} from '@/dev/charts/charts-beeswarm.tsx';
+import {
   BulletExample,
   CustomMenuComponentExample,
   CustomMenuExample,
@@ -963,6 +967,13 @@ function Charts() {
             y="y"
           />
         </Example>
+      </ExampleSection>
+      <ExampleSection
+        title="Every record"
+        description="One dot per record along a time or a number, packed where they bunch up."
+      >
+        <BeeswarmExample />
+        <GroupedBeeswarmExample />
       </ExampleSection>
       <ExampleSection
         title="Two categories"
