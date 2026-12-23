@@ -17,7 +17,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ComponentRef,
   type KeyboardEvent,
   type PointerEvent,
@@ -43,13 +42,14 @@ import {
   chartLinkStore,
   useChartLink,
   type ChartLink,
-  type ChartLinkStore,
+  useLinkState,
 } from './chart-link.ts';
 import {
   buildChartData,
   stackShown,
   isSeriesShown,
   layoutChart,
+  nearestIndex,
   nearestSample,
   sampleLabel,
   sampleRows,
@@ -378,10 +378,6 @@ export function Chart<Row>({
     );
   }
 
-  const activeLabel =
-    activeIndex === undefined ? '' : sampleLabel(data, activeIndex);
-  const activeReading =
-    activeIndex === undefined ? '' : summarize(data, activeIndex, hidden);
   const sampleActions = useMemo(() => {
     if (!itemActions && !menuEntries) return undefined;
     return (index: number): MenuSections => {
@@ -397,7 +393,7 @@ export function Chart<Row>({
     sampleActions && activeIndex !== undefined
       ? sampleActions(activeIndex)
       : [];
-  const actionable = hasEntries(declared);
+  const actionable = declared.length > 0;
   const primary = primaryAction(declared);
   // Each sample gets a real button, named with its reading, so screen reader,
   // speech, and keyboard users reach every value and action directly.
@@ -474,9 +470,7 @@ export function Chart<Row>({
     else if (actionable) openMenu();
   }
 
-  const pointer = useRef<{ at: number; id: number; dragged: boolean } | null>(
-    null
-  );
+  const pointer = useRef<{ at: number; dragged: boolean } | null>(null);
   // A drag ends with a click on the control under the pointer; it must not run the control.
   const swallowClick = useRef(false);
   /** Where the pointer is along the axis the samples follow. */
@@ -495,7 +489,7 @@ export function Chart<Row>({
   function onPointerDown(event: PointerEvent<ComponentRef<'div'>>) {
     if (!layout || event.button !== 0 || isControl(event)) return;
     const at = alongSamples(event);
-    pointer.current = { at, id: event.pointerId, dragged: false };
+    pointer.current = { at, dragged: false };
     if (event.pointerType !== 'mouse') {
       const index = nearestSample(layout, at);
       // A tap toggles the sample it reads and switches between samples.
@@ -506,6 +500,8 @@ export function Chart<Row>({
     }
   }
   function onPointerMove(event: PointerEvent<ComponentRef<'div'>>) {
+    // The press ended outside the chart, which never saw its release.
+    if (event.buttons === 0) pointer.current = null;
     if (!layout || isControl(event)) return;
     const at = alongSamples(event);
     const press = pointer.current;
@@ -566,18 +562,22 @@ export function Chart<Row>({
       inspect({ kind: 'keyboard', index: target });
       return;
     }
-    if (event.key === 'Escape') {
-      if (inspection.kind !== 'idle') clear();
-      else if (zoom) zoomTo(null);
-      else return;
-      event.preventDefault();
-    } else if ((event.key === 'Enter' || event.key === ' ') && actionable) {
+    if ((event.key === 'Enter' || event.key === ' ') && actionable) {
       event.preventDefault();
       runPrimaryAction();
     } else if (isContextMenuKey(event)) {
       event.preventDefault();
       openMenu();
     }
+  }
+
+  /** Escape ends a reading, then a zoom, from the plot or a sample's button. */
+  function onEscape(event: KeyboardEvent<ComponentRef<'div'>>) {
+    if (event.key !== 'Escape' || event.defaultPrevented || menuOpen) return;
+    if (inspection.kind !== 'idle') clear();
+    else if (zoom) zoomTo(null);
+    else return;
+    event.preventDefault();
   }
 
   const hasComparison = data.series.some(item => item.previous);
@@ -605,7 +605,7 @@ export function Chart<Row>({
     activeIndex !== undefined &&
     inspection.kind === 'keyboard' &&
     !actionControls
-      ? `${activeLabel}: ${activeReading}`
+      ? `${sampleLabel(data, activeIndex)}: ${summarize(data, activeIndex, hidden)}`
       : '';
   const toolbarContent = toolbar({
     zoom: zoom && { start: new Date(zoom[0]), end: new Date(zoom[1]) },
@@ -728,7 +728,8 @@ export function Chart<Row>({
           clear();
         }}
         onPointerLeave={event => {
-          if (event.pointerType === 'mouse' && !pointer.current) clear();
+          if (event.pointerType !== 'mouse') return;
+          clear();
         }}
         onClickCapture={event => {
           if (!swallowClick.current) return;
@@ -737,6 +738,7 @@ export function Chart<Row>({
           event.stopPropagation();
         }}
         onDoubleClick={() => zoom && zoomTo(null)}
+        onKeyDown={onEscape}
       >
         {layout && size && (
           <>
@@ -870,7 +872,7 @@ export function Chart<Row>({
       />
       <span
         id={`${source}-readout`}
-        className="altertable-visually-hidden"
+        className="altertable-sr-only"
         aria-live="polite"
       >
         {readout}
@@ -910,12 +912,6 @@ function placeholderMark<Row>(series: ChartProps<Row>['series']): ChartMark {
 
 /** Longer series stay reachable by keyboard inspection instead of thousands of buttons. */
 const SAMPLE_CONTROL_LIMIT = 400;
-
-function hasEntries(sections: MenuSections) {
-  return sections.some(section =>
-    'kind' in section ? section.items.length > 0 : section.length > 0
-  );
-}
 
 /** The sample a key moves inspection to, within the samples in view. */
 function sampleStep(
@@ -1017,7 +1013,7 @@ const ChartSamples = memo(function ChartSamples<Row>({
     const label = sampleLabel(data, index);
     const reading = summarize(data, index, hidden);
     const sections = actions?.(index) ?? [];
-    const actionable = hasEntries(sections);
+    const actionable = sections.length > 0;
     const primary = primaryAction(sections);
     const sampleIndex = index;
     const x = layout?.x[index] ?? 0;
@@ -1143,18 +1139,6 @@ function SampleLabel({ layout, index, label, onOpen }: SampleLabelProps) {
   );
 }
 
-function useLinkState(store: ChartLinkStore | undefined) {
-  return useSyncExternalStore(
-    store?.subscribe ?? noSubscribe,
-    () => store?.read() ?? idleLink,
-    () => idleLink
-  );
-}
-const idleLink = { position: null, series: null, zoom: null } as const;
-function noSubscribe() {
-  return () => {};
-}
-
 /** The sample a linked chart points at: the same category, or the nearest time within one interval. */
 function peerSample<Row>(
   data: ChartData<Row>,
@@ -1166,22 +1150,12 @@ function peerSample<Row>(
     return index < 0 ? undefined : index;
   }
   if (typeof key !== 'number') return undefined;
-  let best: number | undefined;
-  let distance = Infinity;
-  let low = 0;
-  let high = data.keys.length - 1;
-  while (low <= high) {
-    const middle = (low + high) >>> 1;
-    const candidate = data.keys[middle] as number;
-    const gap = Math.abs(candidate - key);
-    if (gap < distance) {
-      distance = gap;
-      best = middle;
-    }
-    if (candidate < key) low = middle + 1;
-    else high = middle - 1;
-  }
-  return distance <= data.interval / 2 ? best : undefined;
+  const times = data.keys as readonly number[];
+  const nearest = nearestIndex(times, key, 0, times.length);
+  return nearest !== undefined &&
+    Math.abs((times[nearest] ?? 0) - key) <= data.interval / 2
+    ? nearest
+    : undefined;
 }
 
 function summarize<Row>(

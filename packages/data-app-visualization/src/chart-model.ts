@@ -17,7 +17,7 @@ import { axisValueFormatter, compactValue } from './chart-value-format.ts';
 import { chartItemColor, chartPaletteColor } from './chartColor.ts';
 import { hasLabel } from './data-warnings.ts';
 import { fieldReader } from './row-field.ts';
-import { smoothPath } from './smooth-path.ts';
+import { smoothFloor, smoothPath } from './smooth-path.ts';
 import { lowerBound, upperBound } from './sorted-search.ts';
 import { tickStep } from './tick-step.ts';
 import type {
@@ -63,7 +63,7 @@ export type SeriesData = {
   stack: string | null;
   callouts: readonly ChartCallout[];
   format: (value: number) => string;
-  /** A short label for the plot, such as "$57.6k"; readings keep `format`. */
+  /** A short label for the plot, such as "$57.6K"; readings keep `format`. */
   short: (value: number) => string;
   /** The formatted value with its unit, for readings. */
   read: (value: number) => string;
@@ -377,9 +377,7 @@ export function valueTicks(min: number, max: number, count: number) {
     const pad = Math.abs(min) * 0.1;
     return valueTicks(min - pad, max + pad, count);
   }
-  const step = tickStep(min, max, Math.max(2, count));
-  // tickStep returns the reciprocal, negated, for steps below one.
-  const size = step < 0 ? -1 / step : step;
+  const size = tickStep(min, max, Math.max(2, count));
   const start = Math.floor(min / size) * size;
   const end = Math.ceil(max / size) * size;
   const ticks: number[] = [];
@@ -569,11 +567,7 @@ export function layoutChart<Row>(
       max = Math.max(0, max);
     }
     const { ticks } = valueTicks(min, max, tickCount);
-    const format = onAxis[0]?.axisFormat;
-    const labels =
-      typeof format === 'function'
-        ? ticks.map(tick => format(tick))
-        : ticks.map(axisValueFormatter(ticks, format));
+    const labels = ticks.map(axisValueFormatter(ticks, onAxis[0]?.axisFormat));
     const width =
       Math.ceil(Math.max(...labels.map(label => measure(label)))) + 12;
     let high = ticks.at(-1) ?? 1;
@@ -794,7 +788,13 @@ export function layoutChart<Row>(
     };
   const xTicks = fitTickLabels(
     data.scale === 'time' && domain
-      ? timeAxisTicks(domain, plot, measure, data.interval, data.xLabel)
+      ? dateTicks(
+          domain,
+          plot.right - plot.left,
+          measure,
+          data.interval,
+          data.xLabel
+        ).map(({ position, label }) => ({ x: plot.left + position, label }))
       : sampleTicks(data, x, start, end, measure),
     size.width,
     measure
@@ -1003,22 +1003,27 @@ function rowBarPath(
   );
 }
 
-/** The sample whose center is nearest a pixel, or undefined without samples in view. */
-export function nearestSample(layout: ChartLayout, pixel: number) {
-  const { x, start, end } = layout;
+/** The index in `[start, end)` of the ascending value nearest `target`, the
+ * earlier one when two are as near, or undefined for an empty range. */
+export function nearestIndex(
+  values: ArrayLike<number>,
+  target: number,
+  start: number,
+  end: number
+) {
   if (end <= start) return undefined;
-  let low = start;
-  let high = end - 1;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((x[middle] ?? 0) < pixel) low = middle + 1;
-    else high = middle;
-  }
-  const before = low - 1;
+  const after = Math.min(lowerBound(values, target, start, end), end - 1);
+  const before = after - 1;
   return before >= start &&
-    Math.abs((x[before] ?? 0) - pixel) <= Math.abs((x[low] ?? 0) - pixel)
+    Math.abs((values[before] ?? 0) - target) <=
+      Math.abs((values[after] ?? 0) - target)
     ? before
-    : low;
+    : after;
+}
+
+/** The sample whose center is nearest a pixel, or undefined without samples in view. */
+export function nearestSample({ x, start, end }: ChartLayout, pixel: number) {
+  return nearestIndex(x, pixel, start, end);
 }
 
 /** Smooth path through finite samples; gaps break the line.
@@ -1059,9 +1064,10 @@ function areaPath(
     const level = floor[0]?.[1] ?? 0;
     // A flat base closes straight. A stacked one curves with the series below,
     // so the two meet without a gap or an overlap.
-    path += floor.every(point => point[1] === level)
-      ? `L${last[0]},${level}L${first[0]},${level}Z`
-      : `L${smoothPath(floor.toReversed(), edge).slice(1)}Z`;
+    path +=
+      run.length > 1 && floor.every(point => point[1] === level)
+        ? `L${last[0]},${level}L${first[0]},${level}Z`
+        : smoothFloor(floor, edge);
   }
   return path;
 }
@@ -1176,7 +1182,11 @@ function sampleTicks<Row>(
 }
 
 /** The label, cut with an ellipsis to fit `width`. */
-function shorten(label: string, width: number, measure: ChartTextMeasure) {
+export function shorten(
+  label: string,
+  width: number,
+  measure: ChartTextMeasure
+) {
   if (measure(label) <= width) return label;
   let low = 0;
   let high = label.length;
@@ -1258,38 +1268,22 @@ function advance(time: number, size: number) {
   );
 }
 
+/** A date `position` pixels from the start of its axis. */
+type DateTick = { position: number; time: number; label: string };
+
 /** Dates across `width` pixels, at the roundest step whose labels fit, as on
  * every time axis: hours, days, weeks, months, or years. */
 export function dateTicks(
   domain: readonly [number, number],
   width: number,
-  measure: ChartTextMeasure
-) {
-  return timeAxisTicks(
-    domain,
-    { left: 0, right: width, top: 0, bottom: 0 },
-    measure,
-    0,
-    null
-  ).map(tick => ({
-    position: tick.x,
-    time: Math.round(domain[0] + (tick.x / width) * (domain[1] - domain[0])),
-    label: tick.label,
-  }));
-}
-
-function timeAxisTicks(
-  domain: readonly [number, number],
-  plot: PlotRect,
   measure: ChartTextMeasure,
-  interval: number,
-  xLabel: ChartData<unknown>['xLabel']
-): Omit<XTick, 'labelX'>[] {
+  interval = 0,
+  xLabel: ChartData<unknown>['xLabel'] = null
+): DateTick[] {
   const [low, high] = domain;
-  const width = plot.right - plot.left;
   for (const step of timeSteps) {
     // Month and year steps are nominal 30-day months: a year of data spans 365 days.
-    if (step.size < interval * 0.95) continue;
+    if (step.size < interval * 0.95 && step !== timeSteps.at(-1)) continue;
     const times: number[] = [];
     for (
       let time = step.next(low);
@@ -1311,9 +1305,10 @@ function timeAxisTicks(
     const spacing = (step.size / (high - low)) * width;
     if (spacing < crowded + 16 && step !== timeSteps.at(-1)) continue;
     // One tick cannot show a range: name where it starts and ends instead.
-    if (times.length < 2) return rangeEnds(low, high, plot, interval, xLabel);
+    if (times.length < 2) return rangeEnds(low, high, width, interval, xLabel);
     return times.map((time, index) => ({
-      x: plot.left + ((time - low) / (high - low)) * width,
+      position: ((time - low) / (high - low)) * width,
+      time,
       label: labels[index] ?? '',
     }));
   }
@@ -1324,10 +1319,10 @@ function timeAxisTicks(
 function rangeEnds(
   low: number,
   high: number,
-  plot: PlotRect,
+  width: number,
   interval: number,
   xLabel: ChartData<unknown>['xLabel']
-): Omit<XTick, 'labelX'>[] {
+): DateTick[] {
   // Across days, name the days inside the range, not a bar's padded edge.
   const daily = high - low >= day;
   const ends = daily
@@ -1337,12 +1332,10 @@ function rangeEnds(
     ? ends.map(xLabel)
     : labelTimes(ends, daily ? day : interval);
   // A range inside one day or bucket names it once, at the start.
-  if (labels[0] === labels[1])
-    return [{ x: plot.left, label: labels[0] ?? '' }];
-  return [
-    { x: plot.left, label: labels[0] ?? '' },
-    { x: plot.right, label: labels[1] ?? '' },
-  ];
+  const start = { position: 0, time: low, label: labels[0] ?? '' };
+  return labels[0] === labels[1]
+    ? [start]
+    : [start, { position: width, time: high, label: labels[1] ?? '' }];
 }
 
 /** "Nov 10", "Nov 17", "Dec 1"; months name their year first and where it
