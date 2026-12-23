@@ -1,10 +1,23 @@
 {
-  "packages/data-app-runtime/dist/index.js": {
-    "gzip": 482500,
-    "loadedBy": "every hosted app, once per page"
+  "files": {
+    "packages/data-app-runtime/dist/index.js": {
+      "gzip": 478500,
+      "loadedBy": "every hosted app, once per page"
+    },
+    "packages/data-app-embed/dist/runtime-html.js": {
+      "gzip": 8550,
+      "loadedBy": "every bundle-mode frame"
+    }
   },
-  "packages/data-app-embed/dist/runtime-html.js": {
-    "gzip": 8550,
-    "loadedBy": "every bundle-mode frame"
+  "imports": {
+    "chartColor": 950,
+    "ActionMenu": 1200,
+    "RankedList": 8450,
+    "ChartFrame": 18400,
+    "PieChart": 19250,
+    "Chart": 38600,
+    "Table": 40800,
+    "Visualization": 89000,
+    "WorldMap": 34900
   }
 }

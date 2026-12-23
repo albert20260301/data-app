@@ -45,7 +45,12 @@ import { hasLabel, useShownItems } from './data-warnings.ts';
 import { followDirection } from './direction.ts';
 import type { ItemActions } from './ExplorationActionControl.tsx';
 import { frameHeight, useFrameSize } from './frame-size.ts';
-import { AppIcon } from './icons.ts';
+import {
+  ControlIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+  ZoomToFitIcon,
+} from './icons.ts';
 import { assertAuthoring } from './invariant.ts';
 import { useItemMenu } from './item-menu.tsx';
 import { useOutsidePointerDown } from './outside-pointer.ts';
@@ -56,7 +61,7 @@ import { Tooltip } from './Tooltip.tsx';
 import { TooltipSurface } from './TooltipSurface.tsx';
 import type { SharedProps, SpecProps } from './visualization-props.ts';
 import { useStaticMode } from './VisualizationProvider.tsx';
-import { getCountries, toCountryCode } from './world-map/geography.ts';
+import { isCountryCode, toCountryCode } from './world-map/country-codes.ts';
 import type {
   WorldMapProjection,
   WorldMapPulse,
@@ -188,7 +193,7 @@ export function WorldMap<Row>({
     });
   }, [rows, countryField, labelField, valueField]);
   const shown = useShownItems(ariaLabel, 'rows', read, (item, unique) => {
-    if (!getCountries().centers.has(item.country))
+    if (!isCountryCode(item.country))
       return 'without a known ISO 3166-1 alpha-2 country code (in the total, as an unknown location)';
     if (!hasLabel(item.label)) return 'with a blank label';
     if (!Number.isFinite(item.value)) return 'with a non-finite value';
@@ -200,7 +205,7 @@ export function WorldMap<Row>({
     const unknown = sumValues(
       read.filter(
         ({ country, value }) =>
-          !getCountries().centers.has(country) && value > 0 && value < Infinity
+          !isCountryCode(country) && value > 0 && value < Infinity
       )
     );
     const total = sumValues(shown) + unknown;
@@ -1031,7 +1036,7 @@ export function WorldMapZoomControls({
             aria-disabled={zoom.limit === endsAt || undefined}
             onClick={() => zoom.change(change)}
           >
-            <AppIcon name={icon} />
+            <ControlIcon icon={icon} />
           </Button>
         </Tooltip>
       ))}
@@ -1043,12 +1048,12 @@ export function WorldMapZoomControls({
 const zoomGesture = '⌘ or Ctrl with scroll, or pinch';
 
 const zoomButtons = [
-  { change: 'out', label: 'Zoom out', icon: 'zoomOut', endsAt: 'min' },
-  { change: 'in', label: 'Zoom in', icon: 'zoomIn', endsAt: 'max' },
+  { change: 'out', label: 'Zoom out', icon: ZoomOutIcon, endsAt: 'min' },
+  { change: 'in', label: 'Zoom in', icon: ZoomInIcon, endsAt: 'max' },
   {
     change: 'fit',
     label: 'Show the whole world',
-    icon: 'zoomToFit',
+    icon: ZoomToFitIcon,
     endsAt: 'min',
   },
 ] as const;

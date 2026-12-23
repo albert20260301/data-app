@@ -3,17 +3,18 @@ import {
   use,
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
+
+import { ActionMenu, actionMenuPopover } from './ActionMenu.tsx';
+
 /** An entry that runs `onSelect`, follows `href`, or both: never neither. */
 export type MenuAction = {
   kind?: 'action';
@@ -91,41 +92,8 @@ export type MenuRequest = {
 /** Draws a requested menu. Hosts pass their own to match the rest of their interface. */
 export type MenuRenderer = (request: MenuRequest) => ReactNode;
 
-export const MenuRendererContext = createContext<MenuRenderer>(request => (
-  <ActionMenu {...request} />
-));
-
-let menuView: ComponentType<MenuRequest> | undefined;
-
-async function loadMenuView() {
-  ({ default: menuView } = await import('./ActionMenuPopover.tsx'));
-  return menuView;
-}
-
-/** The package's menu, for hosts that wrap or extend it. It loads as the first
- * one opens, so hosts that draw their own never download it. */
-export function ActionMenu(request: MenuRequest) {
-  // Not `lazy`: React retries a suspended menu only once the page stops
-  // updating, which a page in motion never does.
-  const [View, setView] = useState(() => menuView);
-  const close = useEffectEvent(() => request.onClose());
-  useEffect(() => {
-    if (View) return;
-    let isGone = false;
-    loadMenuView().then(
-      view => {
-        if (!isGone) setView(() => view);
-      },
-      () => {
-        if (!isGone) close();
-      }
-    );
-    return () => {
-      isGone = true;
-    };
-  }, [View]);
-  return View && <View {...request} />;
-}
+/** The host's renderer, or null for the default menu. */
+export const MenuRendererContext = createContext<MenuRenderer | null>(null);
 
 /** The sections with entries: an empty one would draw a stray separator, and a
  * menu with none would open blank. */
@@ -139,7 +107,12 @@ export function filledSections(sections: MenuSections): MenuSections {
  * element that opened it once the menu closes. The open menu lives in its own
  * component, so opening or closing it leaves the owner, such as a table with
  * hundreds of cells, as it was. */
-export function useMenu() {
+export function useMenu({
+  hasOwnRender = false,
+}: {
+  /** Whether every `open` passes `render`, so the default menu never loads. */
+  hasOwnRender?: boolean;
+} = {}) {
   const renderMenu = use(MenuRendererContext);
   const showRef = useRef<ShowMenu>(null);
   // Read during the blur that opening causes, before the state update renders.
@@ -186,8 +159,14 @@ export function useMenu() {
   // Stable, so memoized children that receive it skip renders.
   const isOpen = useCallback(() => opening.current, []);
   const node = useMemo(
-    () => <MenuSlot showRef={showRef} renderMenu={renderMenu} />,
-    [renderMenu]
+    () => (
+      <MenuSlot
+        showRef={showRef}
+        renderMenu={renderMenu}
+        hasOwnRender={hasOwnRender}
+      />
+    ),
+    [renderMenu, hasOwnRender]
   );
   const close = useCallback(() => closeRef.current?.(), []);
   return {
@@ -206,10 +185,11 @@ type ShowMenu = (menu: ShownMenu | null) => void;
 
 type MenuSlotProps = {
   showRef: RefObject<ShowMenu | null>;
-  renderMenu: MenuRenderer;
+  renderMenu: MenuRenderer | null;
+  hasOwnRender: boolean;
 };
 
-function MenuSlot({ showRef, renderMenu }: MenuSlotProps) {
+function MenuSlot({ showRef, renderMenu, hasOwnRender }: MenuSlotProps) {
   const [menu, setMenu] = useState<ShownMenu | null>(null);
   useLayoutEffect(() => {
     showRef.current = setMenu;
@@ -217,9 +197,13 @@ function MenuSlot({ showRef, renderMenu }: MenuSlotProps) {
       showRef.current = null;
     };
   }, [showRef]);
+  const loadsDefault = !renderMenu && !hasOwnRender;
+  useEffect(() => {
+    if (loadsDefault) actionMenuPopover.loadOnInteraction();
+  }, [loadsDefault]);
   if (!menu) return null;
   const { render = renderMenu, ...request } = menu;
-  return render(request);
+  return render ? render(request) : <ActionMenu {...request} />;
 }
 
 /** How an element that stands for one item opens its menu, the same in every

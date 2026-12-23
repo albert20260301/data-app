@@ -16,7 +16,7 @@ import {
   type MenuSections,
 } from './action-menu.tsx';
 import { isRightToLeft } from './direction.ts';
-import { AppIcon } from './icons.ts';
+import { ControlIcon, DisclosureIcon } from './icons.ts';
 import {
   Menu,
   MenuItem,
@@ -26,8 +26,8 @@ import {
 } from './Menu.tsx';
 import { NARROW_WIDTH } from './narrow.ts';
 
-/** Draws the package's menu, apart from `ActionMenu` so it loads on demand. */
-export default function ActionMenuPopover({
+/** What `ActionMenu` loads on demand. */
+export function ActionMenuPopover({
   label,
   sections,
   anchor,
@@ -159,8 +159,8 @@ function MenuEntryItem({ entry }: MenuEntryItemProps) {
         <span className="altertable-menu-detail">{entry.detail}</span>
       )}
       {entry.kind === 'submenu' && (
-        <AppIcon
-          name="disclosure"
+        <ControlIcon
+          icon={DisclosureIcon}
           size={14}
           className="altertable-menu-submenu-mark"
         />
